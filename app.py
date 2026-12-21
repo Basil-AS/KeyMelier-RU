@@ -403,6 +403,27 @@ def _single_instance():
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
+def _windows_webview_storage():
+    """Honor an explicit WEBVIEW2_USER_DATA_FOLDER on Windows via a per-session
+    subdirectory so pywebview's private_mode cleanup removes only this session's
+    cache and preserves the parent directory and its ACLs."""
+    if sys.platform != "win32":
+        return None, None
+    base = (os.environ.get("WEBVIEW2_USER_DATA_FOLDER") or "").strip()
+    if not base:
+        return None, None
+    import shutil
+    import tempfile
+    try:
+        base_path = Path(base)
+        base_path.mkdir(parents=True, exist_ok=True)
+        session_dir = Path(tempfile.mkdtemp(prefix="session-", dir=str(base_path)))
+    except OSError as e:
+        logger.warning("Ignoring unusable WEBVIEW2_USER_DATA_FOLDER: %s", type(e).__name__)
+        return None, None
+    return str(session_dir), lambda: shutil.rmtree(session_dir, ignore_errors=True)
+
+
 def main():
     from keymelier_core.version import __version__
     logger.info("KeyMelier %s", __version__)
@@ -497,12 +518,16 @@ def main():
         menubar.start()
         api._menubar = menubar
 
+    webview_storage, remove_webview_storage = _windows_webview_storage()
     try:
         webview.start(background_start, debug="--debug" in sys.argv,
-                      gui="qt" if sys.platform.startswith("linux") else None)
+                      gui="qt" if sys.platform.startswith("linux") else None,
+                      storage_path=webview_storage)
     finally:
         if remove_page:
             remove_page()
+        if remove_webview_storage:
+            remove_webview_storage()
     service._sync_flush()
     scanner.stop()
     logger.info("Window closed, exiting.")

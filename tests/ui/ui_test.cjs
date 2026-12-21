@@ -231,7 +231,7 @@ async function main() {
       const name = '<img src=x onerror=alert(1)> Intranet';
       try {
         tokens.set(key.id, {...key, security_status:'UNKNOWN', cve_ids:[], advisories:[]});
-        const translated = Object.keys(STRINGS).length === 11 && Object.keys(STRINGS).every(code => {
+        const translated = Object.keys(STRINGS).length === 12 && Object.keys(STRINGS).every(code => {
           LANG = code;
           window.__kmEvent('data_status', {...status, advisories:{...status.advisories,
             policy:[{name, status:'unreachable', count:0}]}});
@@ -258,7 +258,7 @@ async function main() {
     assert(await js(`(() => {
       const original = LANG;
       try {
-        return Object.keys(STRINGS).length === 11 && Object.keys(STRINGS).every(code => {
+        return Object.keys(STRINGS).length === 12 && Object.keys(STRINGS).every(code => {
           LANG = code;
           const key = {...tokens.get('demo-yk5'), mds_description:null, mds_status:null,
             mds_authenticator_version:null, mds_legal_header:null, mds_state:'unverified'};

@@ -147,7 +147,7 @@ a = Analysis(
 # QML modules, …). Keep what Qt WebEngine and its platform plugins link to
 # (transitive ldd of QtWebEngineProcess, the Python modules and the kept
 # plugins, determined for PySide6 6.11) and Chromium's UI strings for the app's
-# 11 languages; the packaged start test proves the result still runs.
+# 12 languages; the packaged start test proves the result still runs.
 if sys.platform.startswith('linux'):
     import re
     QT_KEEP = {'Core', 'DBus', 'EglFSDeviceIntegration', 'Gui', 'Network', 'OpenGL', 'Pdf', 'Positioning',
@@ -163,7 +163,7 @@ if sys.platform.startswith('linux'):
                  r'|Xdamage|Xtst|ICE|SM|gtk-3|gdk-3|gdk_pixbuf-2\.0|atk-1\.0|atk-bridge-2\.0|atspi|pango\w*-1\.0'
                  r'|cairo|cairo-gobject|pixman-1|epoxy|glib-2\.0|gobject-2\.0|gio-2\.0|gmodule-2\.0|udev|systemd'
                  r'|cups|avahi-\w+|gcc_s|stdc\+\+|selinux|mount|blkid|wayland-\w+)\.so(\.[0-9.]+)?')
-    QT_LOCALES = {'de', 'en-US', 'en-GB', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'pt-PT', 'zh-CN', 'zh-TW'}
+    QT_LOCALES = {'de', 'en-US', 'en-GB', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt-BR', 'pt-PT', 'ru', 'zh-CN', 'zh-TW'}
 
     def _wanted(dest):
         dest = dest.replace('\\', '/')

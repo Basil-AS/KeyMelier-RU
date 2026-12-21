@@ -2,7 +2,7 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ['v*', '!vsigncheck-*']   # vsigncheck-*: signing-check.yml only, never a release
+    tags: ['v*', '!vsigncheck-*', '!v*-ru*']   # vsigncheck-*: signing-check.yml; v*-ru*: fork-release.yml
   pull_request:
     branches: [main, "codex/pr21-*"]
   workflow_dispatch:

@@ -87,7 +87,7 @@ class NativeConsentTests(unittest.TestCase):
 
     def test_every_native_operation_has_bundled_translations_and_is_allowlisted(self):
         self.assertLessEqual(set(OPERATIONS), ALLOWED)
-        self.assertEqual(len(self.consent.texts), 11)
+        self.assertEqual(len(self.consent.texts), 12)
         for language in self.consent.texts.values():
             for _, key in OPERATIONS.values():
                 self.assertTrue(language[key])

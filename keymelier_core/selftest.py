@@ -36,7 +36,7 @@ PAGE_CHECKS = r"""
     ok('page: app script initialised', typeof tokens !== 'undefined' && typeof render === 'function');
     const langs = Object.keys(STRINGS);
     const n = Object.keys(STRINGS.en).length;
-    ok('page: 11 languages, complete', langs.length === 11 && langs.every(l => Object.keys(STRINGS[l]).length >= n), `${langs.length} languages, ${n} keys`);
+    ok('page: 12 languages, complete', langs.length === 12 && langs.every(l => Object.keys(STRINGS[l]).length >= n), `${langs.length} languages, ${n} keys`);
     ok('page: translated text rendered', ($('nav-backup')?.textContent || '').trim().length > 0, $('nav-backup')?.textContent);
     ok('page: UI icons', typeof ICONS === 'object' && Object.keys(ICONS).length >= 10 && $('nav-backup-icon').querySelector('svg'), Object.keys(ICONS || {}).length);
     ok('page: service logos', typeof SERVICE_ICONS === 'object' && Object.keys(SERVICE_ICONS).length >= 1 && Object.values(SERVICE_ICONS).every(i => i.src.startsWith('data:image/svg+xml;base64,') && i.url.startsWith('https://')), Object.keys(SERVICE_ICONS || {}).length);
