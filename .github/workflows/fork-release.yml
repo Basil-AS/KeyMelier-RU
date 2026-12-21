@@ -142,9 +142,8 @@ jobs:
           python -m pip install --require-hashes --force-reinstall -r requirements.txt -r requirements-build.txt --report build/pip-report.json
           python tools/build_zxing.py
       - name: Record build metadata
-        env:
-          GITHUB_REF: ''
         run: |
+          unset GITHUB_REF
           python tools/write_build_info.py --signed false --notarized false --ci
       - name: Build macOS app bundle (ad-hoc signed)
         env:
@@ -203,9 +202,8 @@ jobs:
           python tools/build_zxing.py
       - name: Record build metadata
         shell: python -I -S tools/build_output_guard.py bash {0}
-        env:
-          GITHUB_REF: ''
         run: |
+          unset GITHUB_REF
           python tools/write_build_info.py --signed false --ci
       - name: Build Windows executable
         env:
@@ -285,9 +283,8 @@ jobs:
             libdbus-1-3 libxshmfence1 libgbm1 \
             xvfb xauth imagemagick dbus-x11 gnome-keyring
       - name: Record build metadata
-        env:
-          GITHUB_REF: ''
         run: |
+          unset GITHUB_REF
           python3 tools/write_build_info.py --signed false --ci
       - name: Build AppImage
         run: |
