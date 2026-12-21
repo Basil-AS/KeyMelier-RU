@@ -22,10 +22,11 @@ from keymelier_core import build_info, update_auth, update_revocation
 
 logger = logging.getLogger(__name__)
 
-RELEASES_API = "https://api.github.com/repos/FiraSenax/KeyMelier/releases/latest"
-RC_RELEASES_API = "https://api.github.com/repos/FiraSenax/KeyMelier/releases?per_page=100"
-DOWNLOAD_PREFIX = "https://github.com/FiraSenax/KeyMelier/releases/download/"
-VERSION_PATTERN = update_auth.VERSION_PATTERN
+REPOSITORY = "Basil-AS/KeyMelier-RU"
+RELEASES_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+RC_RELEASES_API = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=100"
+DOWNLOAD_PREFIX = f"https://github.com/{REPOSITORY}/releases/download/"
+VERSION_PATTERN = r"v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:rc\.([1-9]\d*)|ru\.([1-9]\d*)))?"
 MAX_SIZE = 500 * 1024 * 1024
 ASSETS = {  # platform -> preferred download, fallback
     "darwin": ("KeyMelier-macOS.dmg", "KeyMelier-macOS.zip"),
@@ -39,8 +40,8 @@ def _parse(version: str) -> tuple[int, ...] | None:
     m = re.fullmatch(VERSION_PATTERN, version) if isinstance(version, str) and len(version) <= 64 else None
     if not m:
         return None
-    # RC numbers compare numerically; the final version follows every RC.
-    return (*map(int, m.group(1, 2, 3)), 0 if m[4] else 1, int(m[4] or 0))
+    # RC numbers compare numerically; the final version follows every RC, and fork -ru.N releases follow final.
+    return (*map(int, m.group(1, 2, 3)), 0 if m[4] else 1, int(m[4] or 0), int(m[5] or 0))
 
 
 def current_version() -> str:
@@ -122,7 +123,7 @@ def check(include_rc: bool = False) -> dict:
     result.update(
         latest=release["tag_name"].removeprefix("v"),
         newer=current is not None and latest > current,
-        url="https://github.com/FiraSenax/KeyMelier/releases/tag/" + release["tag_name"],
+        url=f"https://github.com/{REPOSITORY}/releases/tag/" + release["tag_name"],
         published_at=release.get("published_at"),
         prerelease=latest[3] == 0,
     )
@@ -171,7 +172,7 @@ def download(asset: dict, progress=None) -> Path:
         raise UpdateError("Unexpected download location.")
     # All files must belong to exactly the same project release, not merely
     # share a URL prefix. No queries, traversal, encoded separators or fragments.
-    match = re.fullmatch(re.escape(DOWNLOAD_PREFIX) + r"(v?\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)/" + re.escape(name), str(url))
+    match = re.fullmatch(re.escape(DOWNLOAD_PREFIX) + r"(v?\d+\.\d+\.\d+(?:-(?:rc|ru)\.[1-9]\d*)?)/" + re.escape(name), str(url))
     if (not match or _parse(match[1]) is None
             or sums_url != DOWNLOAD_PREFIX + match[1] + "/SHA256SUMS.txt"
             or asset.get('signature') != DOWNLOAD_PREFIX + match[1] + '/' + update_auth.SIGNATURE_FILE):

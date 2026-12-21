@@ -1,4 +1,4 @@
-; Windows installer (Inno Setup 6): installs to Program Files, Start menu
+﻿; Windows installer (Inno Setup 6): installs to Program Files, Start menu
 ; entry, uninstaller; a newer installer replaces an existing installation
 ; (same AppId) and closes a running KeyMelier first.
 #ifndef AppVersion
@@ -13,10 +13,10 @@ AppId={{B51D17BC-8D7E-4DF0-90EF-BFA10DC2A0C0}
 AppName=KeyMelier
 AppVersion={#AppVersion}
 AppVerName=KeyMelier {#AppVersion}
-AppPublisher=KeyMelier project
-AppPublisherURL=https://firasenax.github.io/KeyMelier/
-AppSupportURL=https://github.com/FiraSenax/KeyMelier/issues
-AppUpdatesURL=https://github.com/FiraSenax/KeyMelier/releases/latest
+AppPublisher=KeyMelier-RU (Basil-AS, fork of KeyMelier)
+AppPublisherURL=https://github.com/Basil-AS/KeyMelier-RU
+AppSupportURL=https://github.com/Basil-AS/KeyMelier-RU/issues
+AppUpdatesURL=https://github.com/Basil-AS/KeyMelier-RU/releases/latest
 DefaultDirName={autopf}\KeyMelier
 DefaultGroupName=KeyMelier
 DisableProgramGroupPage=yes
@@ -46,6 +46,7 @@ SignedUninstallerDir=..\build\signed-uninstaller
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -63,6 +64,13 @@ RuntimeDownloadHint=The Microsoft installer opens after its signature has been c
 RuntimeFailed=The Microsoft runtime could not be downloaded, verified or installed. KeyMelier has not been installed. Retry or install the runtime directly from Microsoft.
 RuntimeCancelled=The runtime installation was cancelled. KeyMelier has not been installed. Retry when you are ready.
 RuntimeRestart=Microsoft requires a restart to finish installing the runtime. Restart Windows, then run KeyMelier Setup again.
+ru.RuntimeRequired=Требуется Microsoft Visual C++ v14 Redistributable (x64, версия {#VCMinVersion} или выше). Установите компонент с сайта Microsoft и повторите попытку.
+ru.RuntimeOffer=Необходимая среда выполнения Microsoft Visual C++ отсутствует или устарела.%n%nЗагрузить её напрямую с сайта Microsoft и запустить установщик сейчас? После завершения установки Microsoft мастер KeyMelier продолжится автоматически.
+ru.RuntimeDownload=Загрузка Microsoft Visual C++ Runtime
+ru.RuntimeDownloadHint=Установщик Microsoft откроется после проверки его цифровой подписи.
+ru.RuntimeFailed=Не удалось загрузить, проверить или установить среду выполнения Microsoft. KeyMelier не установлен. Повторите попытку или установите компонент вручную с сайта Microsoft.
+ru.RuntimeCancelled=Установка среды выполнения отменена. KeyMelier не установлен. Повторите попытку, когда будете готовы.
+ru.RuntimeRestart=Microsoft требует перезагрузку для завершения установки среды выполнения. Перезагрузите Windows и снова запустите установщик KeyMelier.
 de.RuntimeRequired=Microsoft Visual C++ v14 Redistributable (x64, ab {#VCMinVersion}) wird benötigt. Installiere es von Microsoft und versuche es erneut.
 de.RuntimeOffer=Die benötigte Microsoft-Visual-C++-Runtime fehlt oder ist zu alt.%n%nJetzt direkt von Microsoft herunterladen und deren Installer öffnen? Sobald du das Microsoft-Setup abgeschlossen hast, setzt KeyMelier seine Installation automatisch fort.
 de.RuntimeDownload=Microsoft-Visual-C++-Runtime wird heruntergeladen

@@ -409,7 +409,9 @@ class KeyService:
             managed = True  # package identity unknown: do not offer GitHub updates
         # lang: the user's explicit choice (absent = follow the system)
         return {"history_enabled": not stateless(), "remember_sites": not stateless(), "personal_mode": True,
-                **settings, "include_rc_updates": settings.get("include_rc_updates") is True,
+                **settings,
+                "theme": settings.get("theme") if settings.get("theme") in ("light", "dark") else "system",
+                "include_rc_updates": settings.get("include_rc_updates") is True,
                 "update_managed": managed,
                 "stateless": stateless(), "system_languages": system_languages(),
                 "problems": [p for p in (self._settings_problem, self.history.load_problem,
@@ -429,6 +431,13 @@ class KeyService:
                     settings["lang"] = str(value)[:10]
                 else:
                     settings.pop("lang", None)
+            elif key == "theme":
+                if value not in (None, "", "system", "light", "dark"):
+                    raise PinError("Invalid theme", "invalid_input")
+                if value in ("light", "dark"):
+                    settings["theme"] = value
+                else:
+                    settings.pop("theme", None)
             elif key == "history_enabled":
                 if not isinstance(value, bool):
                     raise PinError("Expected a boolean", "invalid_input")

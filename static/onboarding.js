@@ -65,7 +65,7 @@ function onboardingPlatformHtml() {
   }
   if (!(b.signed || b.notarized)) {
     parts.push(`<p class="field-hint">${escHtml(t('ob.verify'))}
-      <button type="button" class="btn-link" data-url="https://github.com/FiraSenax/KeyMelier/releases/latest">${escHtml(t('ob.releases'))}</button></p>`);
+      <button type="button" class="btn-link" data-url="https://github.com/Basil-AS/KeyMelier-RU/releases/latest">${escHtml(t('ob.releases'))}</button></p>`);
   }
   return parts.join('');
 }

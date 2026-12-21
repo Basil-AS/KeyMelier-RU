@@ -93,6 +93,9 @@ const ICONS = {
   more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>',
+  themeAuto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none"/>',
 };
 
 function icon(name, size = 18) {
@@ -493,7 +496,7 @@ function renderCapabilities(token) {
       <span class="cap-icon" aria-hidden="true">${icons[c.state]}</span>
       <span><b>${escHtml(t(`cap.area.${c.area}`))}</b> – <span class="cap-state">${escHtml(t(`cap.state.${c.state}`))}</span>
       <span class="cap-text">${escHtml(t(c.text))}</span></span></li>`).join('')}</ul>
-    <p class="field-hint">${escHtml(t('cap.report'))} <button type="button" class="btn-link" data-url="https://github.com/FiraSenax/KeyMelier/issues/new?template=tested-with.yml">${escHtml(t('cap.reportLink'))}</button></p>
+    <p class="field-hint">${escHtml(t('cap.report'))} <button type="button" class="btn-link" data-url="https://github.com/Basil-AS/KeyMelier-RU/issues/new?template=tested-with.yml">${escHtml(t('cap.reportLink'))}</button></p>
   </details>`;
   if (warning) {
     const checking = warning === 'checking';
@@ -723,6 +726,15 @@ function renderSettingsView() {
   const remember = appSettings.remember_sites !== false;
   $('settings-content').innerHTML = `
     <div class="callout app-settings-note"><div class="callout-text">${escHtml(t('app.settings.keyHint'))}</div></div>
+    <section class="card">
+      <h2>${escHtml(t('theme.title'))}</h2>
+      <div class="theme-segment" role="group" aria-label="${escHtml(t('theme.title'))}">
+        ${[['system', 'themeAuto'], ['light', 'sun'], ['dark', 'moon']].map(([m, ic]) =>
+          `<button type="button" class="theme-option${THEME_CHOICE === m ? ' active' : ''}" data-theme-set="${m}" aria-pressed="${THEME_CHOICE === m}">${icon(ic, 15)}<span>${escHtml(t('theme.' + m))}</span></button>`
+        ).join('')}
+      </div>
+      <p class="field-hint bk-hint">${escHtml(t('theme.hint'))}</p>
+    </section>
     <section class="card">
       <h2>${escHtml(t('upd.settings'))}</h2>
       ${appSettings.update_managed ? `<p class="card-text">${escHtml(t('upd.managed'))}</p>` : `
@@ -1397,6 +1409,32 @@ async function exportTokens() {
   }
 }
 
+// ── Theme ───────────────────────────────────────────────────────────────────
+
+const THEME_ORDER = ['system', 'light', 'dark'];
+let THEME_CHOICE = 'system';
+
+function renderThemeToggle() {
+  const btn = $('theme-toggle');
+  if (!btn) return;
+  for (const svg of btn.querySelectorAll('[data-theme-icon]')) {
+    svg.classList.toggle('hidden', svg.dataset.themeIcon !== THEME_CHOICE);
+  }
+  const label = t('theme.current', { mode: t('theme.' + THEME_CHOICE) });
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+}
+
+function applyTheme(choice, persist = true) {
+  THEME_CHOICE = ['light', 'dark'].includes(choice) ? choice : 'system';
+  if (THEME_CHOICE === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', THEME_CHOICE);
+  appSettings.theme = THEME_CHOICE;
+  renderThemeToggle();
+  if (mainView === 'settings') renderSettingsView();
+  if (persist) call('set_settings', { values: { theme: THEME_CHOICE } }).catch(() => {});
+}
+
 // ── Language ────────────────────────────────────────────────────────────────
 
 function renderLangSelect() {
@@ -1420,6 +1458,7 @@ function changeLang(choice, persist = true) {
   });
   if (persist) call('set_settings', { values: { lang: LANG_CHOICE || null } }).catch(() => {});
   renderLangSelect();
+  renderThemeToggle();
   renderMds();
   render();
   if (pinState) renderPinStatus(pinState);
@@ -1570,6 +1609,7 @@ async function start() {
   try {
     const settings = await call('get_settings');
     appSettings = settings;
+    applyTheme(settings.theme || 'system', false);
     SYSTEM_LANG = pickLanguage(settings.system_languages);
     changeLang(settings.lang || '', false);
     // Linux: a key that does not appear usually lacks device permissions (udev)
@@ -1722,6 +1762,8 @@ function init() {
     if (ev.target.id === 'sync-form') { ev.preventDefault(); syncSubmit(); }
   });
   for (const panel of ['backup-content', 'settings-content', 'replace-content']) $(panel).addEventListener('click', async ev => {
+    const themeBtn = ev.target.closest('[data-theme-set]');
+    if (themeBtn) { applyTheme(themeBtn.dataset.themeSet); return; }
     const step = ev.target.closest('[data-rp-step]');
     if (step && !step.disabled) { replaceStep = Number(step.dataset.rpStep); renderPanel(); $('replace-view').scrollTop = 0; return; }
     const filter = ev.target.closest('[data-acc-filter]');
@@ -1833,6 +1875,10 @@ function init() {
   $('tab-more-menu').addEventListener('keydown', tabMenuKey);
   document.addEventListener('click', ev => { if (!ev.target.closest('#tab-more')) setTabMenu(false); });
   $('lang-select').addEventListener('change', ev => changeLang(ev.target.value));
+  $('theme-toggle').addEventListener('click', () => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(THEME_CHOICE) + 1) % THEME_ORDER.length];
+    applyTheme(next);
+  });
   $('about-open').addEventListener('click', () => openAbout());
   $('about-dialog').addEventListener('click', ev => {
     if (ev.target.id === 'about-dialog') return openAbout(false);   // backdrop
@@ -1891,6 +1937,7 @@ function init() {
   $('licenses-open').addEventListener('click', () => openLicenses());
   $('update-btn').addEventListener('click', onUpdateButton);
 
+  applyTheme('system', false);
   changeLang('', false);
   switchTab('overview');
   whenBridgeReady(start);

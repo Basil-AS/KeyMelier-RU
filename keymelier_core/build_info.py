@@ -34,7 +34,7 @@ def load(path: Path = BUILD_FILE) -> dict:
         data = {}
     commit = valid_commit(data.get("commit"))
     tag = data.get("release_tag")
-    if not (isinstance(tag, str) and re.fullmatch(r"v" + re.escape(__version__) + r"(?:-rc\.[1-9]\d*)?", tag)
+    if not (isinstance(tag, str) and re.fullmatch(r"v" + re.escape(__version__) + r"(?:-(?:rc|ru)\.[1-9]\d*)?", tag)
             and commit and data.get("modified") is False):
         tag = None
     return {"signed": data.get("signed") is True, "notarized": data.get("notarized") is True,

@@ -35,8 +35,45 @@
   --ease: 0.18s ease;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171c;
+  --sidebar: #1b1e24;
+  --surface: #1f2229;
+  --surface-2: #252932;
+  --border: #2d313b;
+  --border-strong: #3a3f4b;
+  --text: #eceef3;
+  --text-2: #b0b6c3;
+  --text-3: #9aa0ad;
+  --warn-text: #f0a53a;
+  --ok-text: #3ccf7c;
+
+  --accent: #6d95ff;
+  --accent-hover: #86a8ff;
+  --accent-soft: rgba(109, 149, 255, 0.14);
+  --on-accent: #0d1020;
+  --brand: #f0b400;
+
+  --ok: #3ccf7c;
+  --ok-soft: rgba(60, 207, 124, 0.12);
+  --warn: #f0a53a;
+  --warn-soft: rgba(240, 165, 58, 0.13);
+  --crit: #ff6b5e;
+  --crit-soft: rgba(255, 107, 94, 0.12);
+  --neutral: #8d94a3;
+  --neutral-soft: rgba(141, 148, 163, 0.14);
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.2);
+  --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #15171c;
     --sidebar: #1b1e24;
     --surface: #1f2229;
@@ -247,9 +284,67 @@ button { font: inherit; color: inherit; }
 .mds-status.ok .dot { background: var(--ok); }
 .mds-status.error .dot { background: var(--crit); }
 
+.sidebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.theme-toggle {
+  flex-shrink: 0;
+  width: 26px;
+  height: 24px;
+  border: none;
+  border-radius: 7px;
+  background: var(--neutral-soft);
+  color: var(--text-2);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.theme-toggle:hover { color: var(--text); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent-soft); color: var(--text); }
+
+.theme-segment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.theme-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ease), color var(--ease);
+}
+
+.theme-option:hover { color: var(--text); }
+.theme-option:focus-visible { outline: 2px solid var(--accent-soft); }
+.theme-option.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+}
+
 .lang-select {
   flex-shrink: 0;
-  max-width: 130px;
+  max-width: 112px;
   font: inherit;
   font-size: 0.75rem;
   color: var(--text-2);

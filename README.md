@@ -1,8 +1,11 @@
 # KeyMelier-RU
 
-*Сомелье для ваших аппаратных ключей безопасности — русскоязычный форк [KeyMelier](https://github.com/FiraSenax/KeyMelier).*
+*Сомелье для ваших аппаратных ключей безопасности — русскоязычный форк [KeyMelier](https://github.com/FiraSenax/KeyMelier) от [Basil-AS](https://github.com/Basil-AS).*
 
-[![Релизы](https://img.shields.io/github/v/release/Basil-AS/KeyMelier-RU?include_prereleases&label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/Basil-AS/KeyMelier-RU/releases)
+[![Build](https://github.com/Basil-AS/KeyMelier-RU/actions/workflows/build.yml/badge.svg)](https://github.com/Basil-AS/KeyMelier-RU/actions/workflows/build.yml)
+[![Fork Release (RU)](https://github.com/Basil-AS/KeyMelier-RU/actions/workflows/fork-release.yml/badge.svg)](https://github.com/Basil-AS/KeyMelier-RU/actions/workflows/fork-release.yml)
+[![Релиз](https://img.shields.io/github/v/release/Basil-AS/KeyMelier-RU?include_prereleases&label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/Basil-AS/KeyMelier-RU/releases)
+[![Платформы](https://img.shields.io/badge/Платформы-Windows%20%7C%20macOS%20%7C%20Linux-2f5fe0.svg)](#скачивание-и-запуск)
 [![Лицензия: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **KeyMelier** — настольное приложение для **Windows, macOS и Linux**, которое проверяет, оценивает и помогает вести учёт FIDO2-ключей любых производителей (YubiKey, Nitrokey, Token2, SoloKey, Feitian и других CTAP2-устройств):
@@ -15,7 +18,9 @@
 
 ## Что добавлено в KeyMelier-RU
 
-- **Полная русская локализация (`ru`):** переведены все 1248 строк интерфейса и системные диалоги подтверждения (`data/native-ui.json`), добавлена локаль Qt WebEngine для Linux AppImage и автоматический выбор русского языка по настройкам ОС (все 11 исходных языков сохранены).
+- **Полная русская локализация (`ru`):** переведены все строки интерфейса, системные диалоги подтверждения (`data/native-ui.json`), установщик Windows и локаль Qt WebEngine для Linux AppImage с автоматическим выбором русского языка по настройкам ОС (все 11 исходных языков сохранены).
+- **Переключатель темы оформления (Системная / День / Ночь):** автоматическое следование системной теме по умолчанию, быстрое переключение одной кнопкой в нижней панели и наглядный выбор в разделе «Настройки».
+- **Проверка обновлений форка:** встроенная проверка новых версий обращается к релизам `Basil-AS/KeyMelier-RU` и корректно распознаёт теги сборок форка (`vX.Y.Z-ru.N`).
 - **Исправление пустого окна на Windows (Edge WebView2):** дедупликация ключей локализации в `static/i18n.js` удерживает встроенный HTML-документ значительно ниже лимита WebView2 `NavigateToString` (2 МиБ).
 - **Поддержка `WEBVIEW2_USER_DATA_FOLDER` на Windows:** при явном указании переменной окружения приложение создаёт изолированный подкаталог на каждый сеанс и удаляет только его при выходе, сохраняя родительский каталог и его права NTFS.
 - **CI/CD и готовые сборки форка:** автоматическое тестирование и публикация сборок для Windows, macOS и Linux с контрольными суммами `SHA256SUMS.txt` и SBOM.
@@ -129,7 +134,9 @@ node tests/accounts_model.cjs
 
 ---
 
-## Лицензия
+## Авторство и лицензия
 
-Проект распространяется под лицензией [MIT](LICENSE).
-Оригинальный проект: [FiraSenax/KeyMelier](https://github.com/FiraSenax/KeyMelier). Полные тексты лицензий сторонних библиотек и SBOM включены в сборки (**О программе → Лицензии и уведомления**).
+- **Форк KeyMelier-RU:** [Basil-AS](https://github.com/Basil-AS) — русская локализация, переключатель темы «Системная / День / Ночь», проверка обновлений из форка, исправления для Windows (Edge WebView2) и автоматизация сборок/релизов.
+- **Оригинальный проект KeyMelier:** Sven Frank ([FiraSenax/KeyMelier](https://github.com/FiraSenax/KeyMelier)).
+
+Проект распространяется под лицензией [MIT](LICENSE). Полные тексты лицензий сторонних библиотек и SBOM включены в сборки (**О программе → Лицензии и уведомления**).

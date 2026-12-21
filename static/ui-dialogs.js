@@ -89,8 +89,8 @@ function setupMenu(btnId, menuId) {
 
 // "About KeyMelier" inside the app (Windows has no app menu; also from the sidebar on macOS)
 const ABOUT_LINKS = [['about.site', 'https://firasenax.github.io/KeyMelier/'],
-  ['about.source', 'https://github.com/FiraSenax/KeyMelier'],
-  ['about.issues', 'https://github.com/FiraSenax/KeyMelier/issues']];
+  ['about.source', 'https://github.com/Basil-AS/KeyMelier-RU'],
+  ['about.issues', 'https://github.com/Basil-AS/KeyMelier-RU/issues']];
 
 // "Build 4216033" – the source commit the app was built from (data/build.json);
 // "modified" when the tree had uncommitted changes, "unknown" without one
@@ -127,7 +127,7 @@ function openAbout(open = true) {
       <button type="button" class="btn btn-secondary" data-about="diag">${escHtml(t('diag.open'))}</button>
       <button type="button" class="btn btn-primary" data-about="close">${escHtml(t('about.close'))}</button>
     </div>
-    <p class="field-hint">© 2026 Sven Frank · MIT License</p>
+    <p class="field-hint">© 2026 Sven Frank · KeyMelier-RU: Basil-AS · MIT License</p>
   </div>`;
   el.querySelector('[data-about="close"]').focus();
 }

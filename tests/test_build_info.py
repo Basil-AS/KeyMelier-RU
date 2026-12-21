@@ -106,6 +106,7 @@ class ModifiedStateTests(unittest.TestCase):
 
     def test_rc_tag_is_recorded_only_for_a_clean_matching_tag_build(self):
         self.git('tag', 'v1.8.7-rc.3')
+        self.git('tag', 'v1.8.9-ru.2')
         with patch.dict(os.environ, {'GITHUB_REF':'refs/tags/v1.8.7-rc.3'}):
             self.assertEqual(self.info(ci=True)['release_tag'], 'v1.8.7-rc.3')
             self.assertIsNone(self.info(ci=False)['release_tag'])
@@ -113,6 +114,8 @@ class ModifiedStateTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.info(ci=True)
         self.git('checkout', '--', 'app.py')
+        with patch.dict(os.environ, {'GITHUB_REF':'refs/tags/v1.8.9-ru.2'}):
+            self.assertEqual(self.info(ci=True)['release_tag'], 'v1.8.9-ru.2')
         with patch.dict(os.environ, {'GITHUB_REF':'refs/tags/v1.8.7-rc.4'}), self.assertRaises(SystemExit):
             self.info(ci=True)
 

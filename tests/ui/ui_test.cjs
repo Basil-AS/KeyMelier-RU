@@ -1085,6 +1085,29 @@ async function main() {
     await press('Escape');
     await js('location.hash = ""');
   });
+  await test('theme switcher: defaults to system, cycles via sidebar button, switches in settings and persists', async () => {
+    try {
+      assert(await js('THEME_CHOICE === "system" && !document.documentElement.hasAttribute("data-theme")'), 'defaults to system');
+      assert(await js('Object.values(STRINGS).every(s => s["theme.title"] && s["theme.system"] && s["theme.light"] && s["theme.dark"] && s["theme.hint"] && s["theme.current"])'), 'theme strings in all 12 languages');
+      await click('#theme-toggle');
+      assert(await js('THEME_CHOICE === "light" && document.documentElement.dataset.theme === "light"'), 'cycles system -> light');
+      const lightBg = await js('getComputedStyle(document.body).backgroundColor');
+      await click('#theme-toggle');
+      assert(await js('THEME_CHOICE === "dark" && document.documentElement.dataset.theme === "dark"'), 'cycles light -> dark');
+      const darkBg = await js('getComputedStyle(document.body).backgroundColor');
+      assert(lightBg !== darkBg, `light (${lightBg}) and dark (${darkBg}) must differ`);
+      assert(await js('call("get_settings").then(s => s.theme === "dark")'), 'theme persisted via bridge');
+      await click('#nav-settings');
+      await until('!!document.querySelector("[data-theme-set=light]")', 'settings theme selector');
+      assert(await js('document.querySelector("[data-theme-set=dark]").classList.contains("active")'), 'active state synced');
+      await click('[data-theme-set=light]');
+      assert(await js('THEME_CHOICE === "light" && document.documentElement.dataset.theme === "light"'), 'settings button sets light');
+      await click('[data-theme-set=system]');
+      assert(await js('THEME_CHOICE === "system" && !document.documentElement.hasAttribute("data-theme")'), 'settings button restores system');
+    } finally {
+      await js('applyTheme("system", true); selectToken("demo-yk5");');
+    }
+  });
   await test('read feedback, dialog completion, batch cancellation and algorithm results', async () => {
     await callPage(send, require('./read_results.cjs'));
   });

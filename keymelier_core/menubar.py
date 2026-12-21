@@ -22,6 +22,8 @@ TEXTS = {
            "UNKNOWN": "unbekannt", "OK": "keine bekannten Hinweise", "WARNING": "Warnung", "CRITICAL": "kritisch", "PENDING": "wird geprüft"},
     "en": {"open": "Open KeyMelier", "quit": "Quit", "none": "No key connected", "updates": "Check for Updates…",
            "UNKNOWN": "unknown", "OK": "no known findings", "WARNING": "warning", "CRITICAL": "critical", "PENDING": "checking"},
+    "ru": {"open": "Открыть KeyMelier", "quit": "Выход", "none": "Ключ не подключён", "updates": "Проверить обновления…",
+           "UNKNOWN": "неизвестно", "OK": "проблем не обнаружено", "WARNING": "предупреждение", "CRITICAL": "критично", "PENDING": "проверка"},
 }
 
 # "About KeyMelier" panel (the page sends all UI languages via set_language)
@@ -38,11 +40,17 @@ ABOUT_TEXTS = {
         "about.privacy": "Everything stays on this computer: no account, no telemetry.",
         "about.site": "Website", "about.source": "Source code", "about.issues": "Report a problem",
     },
+    "ru": {
+        "about.lead": "Сомелье для ваших ключей безопасности",
+        "about.what": "Проверяет FIDO2-ключи на подлинность и известные уязвимости, управляет passkeys, PIN, кодами, OpenPGP и PIV — и показывает, какие учётные записи хранятся на каждом ключе.",
+        "about.privacy": "Всё остаётся на этом компьютере: без учётной записи и телеметрии.",
+        "about.site": "Сайт", "about.source": "Исходный код", "about.issues": "Сообщить о проблеме",
+    },
 }
 ABOUT_LINKS = (("about.site", "https://firasenax.github.io/KeyMelier/"),
-               ("about.source", "https://github.com/FiraSenax/KeyMelier"),
-               ("about.issues", "https://github.com/FiraSenax/KeyMelier/issues"))
-COPYRIGHT = "© 2026 Sven Frank · MIT License"
+               ("about.source", "https://github.com/Basil-AS/KeyMelier-RU"),
+               ("about.issues", "https://github.com/Basil-AS/KeyMelier-RU/issues"))
+COPYRIGHT = "© 2026 Sven Frank · KeyMelier-RU: Basil-AS · MIT License"
 
 STATUS_MARK = {"UNKNOWN": "○", "OK": "●", "WARNING": "▲", "CRITICAL": "✕", "PENDING": "…"}
 

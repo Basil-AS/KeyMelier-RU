@@ -143,7 +143,6 @@ jobs:
           python tools/build_zxing.py
       - name: Record build metadata
         run: |
-          unset GITHUB_REF
           python tools/write_build_info.py --signed false --notarized false --ci
       - name: Build macOS app bundle (ad-hoc signed)
         env:
@@ -203,7 +202,6 @@ jobs:
       - name: Record build metadata
         shell: python -I -S tools/build_output_guard.py bash {0}
         run: |
-          unset GITHUB_REF
           python tools/write_build_info.py --signed false --ci
       - name: Build Windows executable
         env:
@@ -284,7 +282,6 @@ jobs:
             xvfb xauth imagemagick dbus-x11 gnome-keyring
       - name: Record build metadata
         run: |
-          unset GITHUB_REF
           python3 tools/write_build_info.py --signed false --ci
       - name: Build AppImage
         run: |
@@ -345,10 +342,12 @@ jobs:
           cat > release-notes.md <<EOF
           ## KeyMelier-RU ${RELEASE_TAG} (базовая версия ${version})
 
-          Русскоязычная сборка форка [KeyMelier](https://github.com/FiraSenax/KeyMelier) для Windows, macOS и Linux.
+          Русскоязычная сборка форка [KeyMelier](https://github.com/FiraSenax/KeyMelier) от **Basil-AS** для Windows, macOS и Linux.
 
           ### Что включено
-          - Полная встроенная русская локализация интерфейса (1248 строк), системных диалогов подтверждения и Qt WebEngine (все 11 исходных языков сохранены).
+          - Полная встроенная русская локализация интерфейса, системных диалогов подтверждения, установщика Windows и Qt WebEngine (все 11 исходных языков сохранены).
+          - Переключатель темы оформления (**Системная / День / Ночь**) в нижней панели и в настройках с автоматическим определением системной темы по умолчанию.
+          - Проверка обновлений приложения из репозитория \`Basil-AS/KeyMelier-RU\` с поддержкой тегов форка \`-ru.N\`.
           - Исправление пустого окна Edge WebView2 на Windows (документ удерживается ниже лимита 2 МиБ \`NavigateToString\`).
           - Корректная поддержка \`WEBVIEW2_USER_DATA_FOLDER\` на Windows через изолированный подкаталог на каждый сеанс.
 

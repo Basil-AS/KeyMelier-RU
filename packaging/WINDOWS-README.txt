@@ -32,8 +32,9 @@ KeyMelier MIT license, and the source manifest. You can search and save them.
 They are also under _internal/THIRD_PARTY_LICENSES.txt and
 _internal/THIRD_PARTY_SOURCES.json. The matching KeyMelier-Sources-Windows.tar
 is attached to the same release at:
-https://github.com/FiraSenax/KeyMelier/releases
+https://github.com/Basil-AS/KeyMelier-RU/releases
 
 Each component retains its own license. The MIT license covers KeyMelier's
-own code. Brand and FIDO metadata usage terms are documented separately in
+own code (original project by Sven Frank; KeyMelier-RU fork by Basil-AS).
+Brand and FIDO metadata usage terms are documented separately in
 the notices; no endorsement by their owners is implied.

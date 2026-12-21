@@ -101,15 +101,34 @@ class SettingsTests(unittest.TestCase):
 
     def test_rc_tag_must_match_the_base_version_and_clean_build(self):
         tag = 'v' + build_info.__version__ + '-rc.3'
+        ru_tag = 'v' + build_info.__version__ + '-ru.2'
         base = {'commit':'a' * 40, 'modified':False, 'release_tag':tag}
-        for data, expected in ((base, tag), ({**base, 'modified':True}, None),
+        for data, expected in ((base, tag), ({**base, 'release_tag': ru_tag}, ru_tag),
+                               ({**base, 'modified':True}, None),
                                ({**base, 'release_tag':'v0.0.0-rc.3'}, None),
+                               ({**base, 'release_tag':'v0.0.0-ru.2'}, None),
                                ({**base, 'release_tag':tag + '\n'}, None),
-                               ({**base, 'release_tag':tag.replace('-rc.3', '-rc.03')}, None)):
+                               ({**base, 'release_tag':tag.replace('-rc.3', '-rc.03')}, None),
+                               ({**base, 'release_tag':ru_tag.replace('-ru.2', '-ru.02')}, None)):
             with self.subTest(data=data):
                 path = self.tmp / 'build.json'
                 path.write_text(json.dumps(data))
                 self.assertEqual(build_info.load(path)['release_tag'], expected)
+
+    def test_theme_setting_defaults_to_system_and_persists(self):
+        self.assertEqual(self.svc.get_settings()["theme"], "system")
+        self.svc.set_settings({"theme": "dark"})
+        self.assertEqual(json.loads((self.tmp / "settings.json").read_text())["theme"], "dark")
+        restarted = service_mod.KeyService(Scanner(), None, history=self.svc.history)
+        self.assertEqual(restarted.get_settings()["theme"], "dark")
+        self.svc.set_settings({"theme": "light"})
+        self.assertEqual(self.svc.get_settings()["theme"], "light")
+        self.svc.set_settings({"theme": "system"})
+        self.assertEqual(self.svc.get_settings()["theme"], "system")
+        self.assertNotIn("theme", json.loads((self.tmp / "settings.json").read_text()))
+        for bad in ("blue", True, 1, []):
+            with self.subTest(bad=bad), self.assertRaises(PinError):
+                self.svc.set_settings({"theme": bad})
 
 
 if __name__ == "__main__":

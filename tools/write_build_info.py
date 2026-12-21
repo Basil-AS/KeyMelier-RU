@@ -56,7 +56,7 @@ def build_info(signed: bool, notarized: bool, ci: bool, root: Path = ROOT) -> di
     ref = os.environ.get("GITHUB_REF", "")
     if ci and ref.startswith("refs/tags/v"):
         tag = ref.removeprefix("refs/tags/")
-        if (not re.fullmatch(r"v\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?", tag)
+        if (not re.fullmatch(r"v\d+\.\d+\.\d+(?:-(?:rc|ru)\.[1-9]\d*)?", tag)
                 or git("rev-parse", ref + "^{commit}", cwd=root) != commit or modified is not False):
             raise SystemExit("release tag must identify this clean checkout")
     return {"signed": signed, "notarized": notarized, "ci": ci, "commit": commit,

@@ -254,8 +254,31 @@ class CheckTests(unittest.TestCase):
     def test_running_version_uses_the_validated_build_tag(self):
         with patch.object(app_update.build_info, 'load', return_value={'release_tag':'v1.8.7-rc.3'}):
             self.assertEqual(app_update.current_version(), '1.8.7-rc.3')
+        with patch.object(app_update.build_info, 'load', return_value={'release_tag':'v1.8.9-ru.2'}):
+            self.assertEqual(app_update.current_version(), '1.8.9-ru.2')
         with patch.object(app_update.build_info, 'load', return_value={}):
             self.assertEqual(app_update.current_version(), app_update.__version__)
+
+    def test_fork_ru_tag_ordering_and_unsigned_release_check(self):
+        self.assertEqual(app_update.REPOSITORY, "Basil-AS/KeyMelier-RU")
+        self.assertIn("Basil-AS/KeyMelier-RU", app_update.RELEASES_API)
+        ordered = ["1.8.9-rc.3", "1.8.9", "1.8.9-ru.1", "1.8.9-ru.2", "1.8.9-ru.10", "1.8.10"]
+        parsed = [app_update._parse(v) for v in ordered]
+        self.assertTrue(all(parsed))
+        self.assertEqual(parsed, sorted(parsed))
+        unsigned = {"tag_name": "v1.8.9-ru.2", "draft": False, "prerelease": False,
+                    "assets": [{"name": "KeyMelier-Windows-Setup.exe",
+                                "browser_download_url": app_update.DOWNLOAD_PREFIX + "v1.8.9-ru.2/KeyMelier-Windows-Setup.exe"},
+                               {"name": "SHA256SUMS.txt",
+                                "browser_download_url": app_update.DOWNLOAD_PREFIX + "v1.8.9-ru.2/SHA256SUMS.txt"}]}
+        result, _ = self.check_releases([], current="1.8.9-ru.1", include_rc=False, stable=unsigned)
+        self.assertTrue(result["newer"])
+        self.assertEqual(result["latest"], "1.8.9-ru.2")
+        self.assertEqual(result["url"], "https://github.com/Basil-AS/KeyMelier-RU/releases/tag/v1.8.9-ru.2")
+        self.assertNotIn("asset", result)
+        same, _ = self.check_releases([], current="1.8.9-ru.2", include_rc=False, stable=unsigned)
+        self.assertFalse(same["newer"])
+
 
 if __name__ == "__main__":
     unittest.main()
