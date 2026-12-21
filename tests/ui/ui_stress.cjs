@@ -331,7 +331,7 @@ async function main() {
       await js('document.querySelector(".acc-wrap").scrollTo(0, 0)');
     });
 
-    for (const lang of ['en', 'de', 'ja']) {
+    for (const lang of ['en', 'de', 'ja', 'ru']) {
       await test(`${tag} ${lang}: no page-wide overflow, actions reachable in every view`, async () => {
         await setSize(size);
         await js(`changeLang(${JSON.stringify(lang)}, false)`);
