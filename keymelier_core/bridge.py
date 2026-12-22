@@ -38,6 +38,7 @@ ALLOWED = {
     "otp", "otp_swap", "otp_delete", "otp_static", "otp_hmac", "interfaces", "interfaces_set",
     "open_privacy_settings",
     "platform_status", "platform_passkey_add", "platform_passkey_remove", "platform_passkey_import",
+    "vendor_token_inventory",
     "export_all", "history_export", "history_import", "update_download", "update_open", "read_contents", "passkeys_probe", "passkeys_probe_cancel",
 }
 

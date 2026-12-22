@@ -412,6 +412,10 @@ def _windows_webview_storage():
 
 
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--vendor-token-probe":
+        from keymelier_core.vendor_tokens import worker
+        worker(sys.argv[2], sys.argv[3])
+        return
     from keymelier_core.version import __version__
     logger.info("KeyMelier %s", __version__)
     if "--stateless" in sys.argv:
@@ -466,6 +470,7 @@ def main():
             logger.warning("MDS3 unavailable: %s", type(e).__name__)
         pump.emit("mds_ready", service.mds_status())
         threading.Thread(target=service._init_platform_store, daemon=True, name="platform-store").start()
+        threading.Thread(target=service._init_pkcs11_tokens, daemon=True, name="pkcs11-tokens").start()
         threading.Thread(target=scanner.run_forever, daemon=True, name="fido2-scanner").start()
         threading.Thread(target=service._run_update_loop, daemon=True, name="updates").start()
 
@@ -506,7 +511,7 @@ def main():
         menubar.start()
         api._menubar = menubar
 
-    from keymelier_core.windows_webview import ProfileCancelled, ProfileError, show_error
+    from keymelier_core.windows_webview import ProfileCancelled, ProfileError, attach_init_guard, show_error
 
     try:
         webview_storage, remove_webview_storage = _windows_webview_storage()
@@ -517,6 +522,7 @@ def main():
         logger.error("Windows WebView2 profile preparation failed: %s", type(error).__name__)
         show_error()
         sys.exit(1)
+    attach_init_guard(window)
     try:
         webview.start(background_start, debug="--debug" in sys.argv,
                       gui="qt" if sys.platform.startswith("linux") else None,

@@ -19,7 +19,7 @@ function allKeyRows() {
 }
 
 function pinCapable(tok) {
-  return !tok.offline && !tok.is_platform && 'clientPin' in (tok.options || {});
+  return !tok.offline && !tok.is_platform && !tok.is_pkcs11 && 'clientPin' in (tok.options || {});
 }
 
 function renderKeysView() {

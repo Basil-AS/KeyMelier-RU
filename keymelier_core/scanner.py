@@ -56,6 +56,8 @@ class TokenRecord:
     serial_source: Optional[str] = None
     is_platform: bool = False
     platform_info: Optional[dict] = None
+    is_pkcs11: bool = False
+    pkcs11_info: Optional[dict] = None
 
 
 from keymelier_core.firmware import decode_firmware as _decode_firmware
@@ -78,10 +80,22 @@ def _apply_vendor_info(record: "TokenRecord", details: Optional[dict]) -> None:
     record.nfc = details.get("nfc")
 
 
-def _infer_manufacturer(product_name: str) -> str:
+def _infer_manufacturer(product_name: str, vendor_id: Optional[int] = None) -> str:
+    if vendor_id == 0x0A89:
+        return "Aktiv (Rutoken)"
+    if vendor_id == 0x24DC:
+        return "Aladdin R.D. (JaCarta)"
+    if vendor_id == 0x2CE3:
+        return "ISBC (ESMART)"
     name_lower = (product_name or "").lower()
     if "yubikey" in name_lower or "yubico" in name_lower:
         return "Yubico"
+    if "rutoken" in name_lower or "aktiv" in name_lower:
+        return "Aktiv (Rutoken)"
+    if "jacarta" in name_lower or "aladdin" in name_lower:
+        return "Aladdin R.D. (JaCarta)"
+    if "esmart" in name_lower or "isbc" in name_lower:
+        return "ISBC (ESMART)"
     if "feitian" in name_lower or "epass" in name_lower or "biopass" in name_lower:
         return "Feitian"
     if "token2" in name_lower:
@@ -275,7 +289,7 @@ class TokenScanner:
                     fw_raw = getattr(info, "firmware_version", None)
                     product = getattr(desc, "product_name", None) or ""
                     serial = getattr(desc, "serial_number", None)
-                    manufacturer = _infer_manufacturer(product)
+                    manufacturer = _infer_manufacturer(product, getattr(desc, "vid", None))
 
                     record = TokenRecord(
                         # Only adopted for a newly observed connection. Old API

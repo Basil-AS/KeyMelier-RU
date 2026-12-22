@@ -24,7 +24,7 @@ from keymelier_core import update_auth  # noqa: E402
 
 SECRET = 'KEYMELIER_UPDATE_SIGNING_KEY'
 ENVIRONMENT = 'release-signing'
-REPOSITORY = 'FiraSenax/KeyMelier'
+REPOSITORY = 'Basil-AS/KeyMelier-RU'
 DEFAULT_PRIVATE = Path.home() / '.config/keymelier/update-signing-key.pem'
 
 

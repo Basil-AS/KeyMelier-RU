@@ -52,17 +52,32 @@ def _asset(release: dict) -> dict | None:
     import platform
 
     prefix = DOWNLOAD_PREFIX + release["tag_name"] + "/"
-    assets = {a.get("name"): a.get("browser_download_url") for a in release.get("assets", [])
-              if isinstance(a, dict) and isinstance(a.get("name"), str)
-              and a.get("browser_download_url") == prefix + a["name"]}
+    raw_assets = [a for a in release.get("assets", [])
+                  if isinstance(a, dict) and isinstance(a.get("name"), str)
+                  and a.get("browser_download_url") == prefix + a["name"]]
+    assets = {a["name"]: a["browser_download_url"] for a in raw_assets}
+    sizes = {a["name"]: a["size"] for a in raw_assets
+             if isinstance(a.get("size"), int) and 0 < a["size"] <= MAX_SIZE}
     arch = LINUX_ARCH.get(platform.machine().lower())
     for name in ASSETS.get(sys.platform, ()):
         if name.endswith(".AppImage") and not name.endswith(f"-{arch}.AppImage"):
             continue
         if name in assets and "SHA256SUMS.txt" in assets and update_auth.SIGNATURE_FILE in assets:
-            return {"name": name, "url": assets[name], "sums": assets["SHA256SUMS.txt"],
-                    "signature": assets[update_auth.SIGNATURE_FILE]}
+            out = {"name": name, "url": assets[name], "sums": assets["SHA256SUMS.txt"],
+                   "signature": assets[update_auth.SIGNATURE_FILE]}
+            if name in sizes:
+                out["size"] = sizes[name]
+            return out
     return None
+
+
+def _clean_notes(body) -> str | None:
+    if not isinstance(body, str):
+        return None
+    text = body.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return None
+    return text[:1500] + ("…" if len(text) > 1500 else "")
 
 
 def check(include_rc: bool = False) -> dict:
@@ -127,6 +142,9 @@ def check(include_rc: bool = False) -> dict:
         published_at=release.get("published_at"),
         prerelease=latest[3] == 0,
     )
+    notes = _clean_notes(release.get("body"))
+    if notes:
+        result["notes"] = notes
     if asset:
         result["asset"] = asset
     if result["newer"]:

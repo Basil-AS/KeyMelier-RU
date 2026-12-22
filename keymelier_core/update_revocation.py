@@ -18,7 +18,7 @@ from keymelier_core.storage import atomic_write, stateless
 
 BUNDLED = ROOT_DIR / 'data' / 'revoked-update-keys.json'
 CACHE = Path.home() / '.keymelier' / 'revoked-update-keys.json'
-URL = 'https://raw.githubusercontent.com/FiraSenax/KeyMelier/main/data/revoked-update-keys.json'
+URL = 'https://raw.githubusercontent.com/Basil-AS/KeyMelier-RU/main/data/revoked-update-keys.json'
 MAX_BYTES = 64 * 1024
 _seen: set[str] = set()
 _lock = threading.Lock()

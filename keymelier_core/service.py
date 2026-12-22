@@ -122,6 +122,8 @@ class KeyService:
         self._update_generation = 0
         self._platform_state = None
         self._platform_lock = threading.RLock()
+        self._pkcs11_tokens: dict[str, dict] = {}
+        self._pkcs11_lock = threading.RLock()
         self._exporter = exporter
         self._mds3 = mds3_client
         self._session_settings = {}
@@ -209,7 +211,77 @@ class KeyService:
         with self._platform_lock:
             if self._platform_state is not None:
                 items.append(self._platform_dict(self._platform_state))
+        lock = getattr(self, "_pkcs11_lock", None)
+        if lock is not None:
+            with lock:
+                for state in self._pkcs11_tokens.values():
+                    items.append(self._pkcs11_dict(state))
         return {"tokens": items}
+
+    # ── PKCS#11 Vendor Tokens (Rutoken / JaCarta / ESMART) ───────────────────
+
+    def _pkcs11_enabled(self) -> bool:
+        val = self._stored_settings().get("show_pkcs11_tokens")
+        return val if isinstance(val, bool) else True
+
+    def _is_pkcs11_token(self, token_id: str) -> bool:
+        lock = getattr(self, "_pkcs11_lock", None)
+        if lock is None:
+            return token_id in getattr(self, "_pkcs11_tokens", {})
+        with lock:
+            return token_id in self._pkcs11_tokens
+
+    def _pkcs11_dict(self, state: dict) -> dict:
+        d = dataclasses.asdict(state["record"])
+        d["mds_state"] = "current"
+        d["history_id"] = key_id(state["record"])
+        d["is_pkcs11"] = True
+        d["pkcs11_info"] = dict(state["info"])
+        return d
+
+    def _apply_pkcs11_inventory(self, inv: dict) -> None:
+        from keymelier_core import vendor_tokens
+
+        entries = vendor_tokens.build_records(inv) if self._pkcs11_enabled() else []
+        new_map = {e["record"].id: e for e in entries}
+        with self._pkcs11_lock:
+            old_map = dict(self._pkcs11_tokens)
+            self._pkcs11_tokens = new_map
+        for tid, old in old_map.items():
+            if tid not in new_map:
+                self.emit("token_disconnected", {"id": tid, "product_name": old["record"].product_name})
+        for tid, state in new_map.items():
+            rec = state["record"]
+            self.history.update_snapshot(rec)
+            self._remember_inventory(rec, "piv", [
+                {"slot": c["slot"], "label": f'{c["slot"]}: {c.get("subject") or "?"}'}
+                for c in state["certificates"]
+            ])
+            self.emit("token_updated" if tid in old_map else "token_connected", self._pkcs11_dict(state))
+
+    def _disable_pkcs11_tokens(self) -> None:
+        with self._pkcs11_lock:
+            old_map = dict(self._pkcs11_tokens)
+            self._pkcs11_tokens = {}
+        for tid, old in old_map.items():
+            self.emit("token_disconnected", {"id": tid, "product_name": old["record"].product_name})
+
+    def _init_pkcs11_tokens(self) -> None:
+        if not self._pkcs11_enabled():
+            return
+        try:
+            self.vendor_token_inventory()
+        except Exception as e:
+            logger.warning("PKCS#11 vendor token init failed (%s)", type(e).__name__)
+
+    def vendor_token_inventory(self) -> dict:
+        """Read-only inventory of installed Rutoken, JaCarta and ESMART PKCS#11 modules."""
+        from keymelier_core import vendor_tokens
+
+        inv = vendor_tokens.inventory()
+        if not inv.get("busy"):
+            self._apply_pkcs11_inventory(inv)
+        return {**inv, "enabled": self._pkcs11_enabled()}
 
     # ── OS Platform Store (Windows Hello / macOS Keychain / Linux) ───────────
 
@@ -662,6 +734,7 @@ class KeyService:
                 **settings,
                 "theme": settings.get("theme") if settings.get("theme") in ("light", "dark") else "system",
                 "show_platform_store": self._platform_enabled(),
+                "show_pkcs11_tokens": self._pkcs11_enabled(),
                 "include_rc_updates": settings.get("include_rc_updates") is True,
                 "update_managed": managed,
                 "stateless": stateless(), "system_languages": system_languages(),
@@ -677,6 +750,7 @@ class KeyService:
         settings = self._stored_settings()
         old_rc = settings.get("include_rc_updates") is True
         old_platform = self._platform_enabled()
+        old_pkcs11 = self._pkcs11_enabled()
         for key, value in (values or {}).items():
             if key == "lang":
                 if value:
@@ -694,6 +768,10 @@ class KeyService:
                 if not isinstance(value, bool):
                     raise PinError("Expected a boolean", "invalid_input")
                 settings["show_platform_store"] = value
+            elif key == "show_pkcs11_tokens":
+                if not isinstance(value, bool):
+                    raise PinError("Expected a boolean", "invalid_input")
+                settings["show_pkcs11_tokens"] = value
             elif key == "history_enabled":
                 if not isinstance(value, bool):
                     raise PinError("Expected a boolean", "invalid_input")
@@ -734,6 +812,16 @@ class KeyService:
                 logger.warning("Platform store enable failed (%s)", type(e).__name__)
         elif not new_platform and (old_platform or has_platform):
             self._disable_platform_store()
+        new_pkcs11 = self._pkcs11_enabled()
+        with self._pkcs11_lock:
+            has_pkcs11 = bool(self._pkcs11_tokens)
+        if new_pkcs11 and (not old_pkcs11 or ("show_pkcs11_tokens" in (values or {}) and not has_pkcs11)):
+            try:
+                self.vendor_token_inventory()
+            except Exception as e:
+                logger.warning("PKCS#11 token enable failed (%s)", type(e).__name__)
+        elif not new_pkcs11 and (old_pkcs11 or has_pkcs11):
+            self._disable_pkcs11_tokens()
         if old_rc != (settings.get("include_rc_updates") is True):
             self._update_generation += 1
             self._app_update = None
@@ -907,6 +995,15 @@ class KeyService:
                 "oath": None, "openpgp": None,
                 "piv": len(state["certificates"]) if state else 0,
                 "failed": [], "locked": [], "removed": False,
+            }
+        if self._is_pkcs11_token(token_id):
+            self.vendor_token_inventory()
+            with self._pkcs11_lock:
+                state = self._pkcs11_tokens.get(token_id)
+            return {
+                "sites": None, "oath": None, "openpgp": None,
+                "piv": len(state["certificates"]) if state else 0,
+                "failed": [], "locked": [], "removed": state is None,
             }
         result = {"sites": None, "oath": None, "openpgp": None, "piv": None,
                   "failed": [], "locked": [], "removed": False}
@@ -1210,7 +1307,7 @@ class KeyService:
 
     def card_apps(self, token_id: str) -> dict:
         """Which non-FIDO applications (OATH, PIV, OpenPGP) the key offers."""
-        if self._is_platform_token(token_id):
+        if self._is_platform_token(token_id) or self._is_pkcs11_token(token_id):
             return {"reader": False, "apps": {"oath": False, "openpgp": False, "piv": True, "otp": False}}
         record = self._scanner.get(token_id)
         usb = _yubikey_usb_interfaces(record) if _is_yubikey(record) else None
@@ -1370,6 +1467,18 @@ class KeyService:
                 "certificates_readable": bool(info.get("certificates_readable")),
                 "certificates": [{k: v for k, v in c.items() if k != "pem"} for c in certs],
             }
+        if self._is_pkcs11_token(token_id):
+            with self._pkcs11_lock:
+                state = self._pkcs11_tokens.get(token_id)
+            info = state["info"] if state else {}
+            certs = state["certificates"] if state else []
+            return {
+                "platform": True,
+                "pkcs11": True,
+                "vendor": info.get("vendor"),
+                "certificates_readable": True,
+                "certificates": [{k: v for k, v in c.items() if k != "pem"} for c in certs],
+            }
         record, reader = self._card(token_id)
         data = self._cards.read(reader, piv_app.info)
         self._remember_inventory(record, "piv", [
@@ -1417,6 +1526,14 @@ class KeyService:
         if self._is_platform_token(token_id):
             with self._platform_lock:
                 state = self._platform_state
+            certs = state["certificates"] if state else []
+            match = next((c for c in certs if c["slot"] == slot), None)
+            if not match:
+                raise CardError("Certificate not found.", "not_found", status=404)
+            return {"pem": match["pem"]}
+        if self._is_pkcs11_token(token_id):
+            with self._pkcs11_lock:
+                state = self._pkcs11_tokens.get(token_id)
             certs = state["certificates"] if state else []
             match = next((c for c in certs if c["slot"] == slot), None)
             if not match:

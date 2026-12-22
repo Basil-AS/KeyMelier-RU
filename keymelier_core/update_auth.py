@@ -12,7 +12,7 @@ from pathlib import Path
 from keymelier_core.build_info import ROOT_DIR
 
 PUBLIC_KEY_FILE = ROOT_DIR / 'data' / 'update-public-key.txt'
-VERSION_PATTERN = r'v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?'
+VERSION_PATTERN = r'v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:rc|ru)\.([1-9]\d*))?'
 SIGNATURE_FILE = 'SHA256SUMS.txt.sig'
 MAX_CHECKSUM_BYTES = 128 * 1024
 DOMAIN = b'KeyMelier release checksums v1\n'

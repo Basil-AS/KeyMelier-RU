@@ -54,6 +54,11 @@ class UpdateSigningTests(unittest.TestCase):
         for changed in (self.sums.read_bytes() + b' ', b'other bytes'):
             with self.assertRaises(update_auth.SignatureError):
                 update_auth.verify('v1.8.7-rc.4', changed, signature)
+        (self.folder / update_auth.SIGNATURE_FILE).unlink()
+        update_signing.sign(self.folder, 'v1.8.9-ru.5', self.commit)
+        update_signing.verify(self.folder, 'v1.8.9-ru.5', self.commit)
+        ru_sig = (self.folder / update_auth.SIGNATURE_FILE).read_bytes()
+        update_auth.verify('v1.8.9-ru.5', self.sums.read_bytes(), ru_sig)
 
     def test_invalid_signature_key_and_tag_fail_closed(self):
         for signature in (b'', b'!!', base64.b64encode(b'x' * 64), b'x' * 257):

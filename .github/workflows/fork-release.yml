@@ -339,12 +339,16 @@ jobs:
     needs: [build-macos, build-windows, build-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    environment: release-signing
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.10'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: KeyMelier-*
@@ -356,6 +360,18 @@ jobs:
           cp uv.lock requirements.txt requirements-build.txt artifacts/
           printf '%s\n' "$GITHUB_SHA" > artifacts/SOURCE_COMMIT.txt
           (cd artifacts && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
+      - name: Sign and verify release checksums
+        shell: python3 -I -S tools/build_output_guard.py bash {0}
+        env:
+          KEYMELIER_UPDATE_SIGNING_KEY: ${{ secrets.KEYMELIER_UPDATE_SIGNING_KEY }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+        run: |
+          python3 tools/update_signing.py requirements > "$RUNNER_TEMP/signing-reqs.txt"
+          python3 -m venv "$RUNNER_TEMP/signing-venv"
+          "$RUNNER_TEMP/signing-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/signing-reqs.txt"
+          "$RUNNER_TEMP/signing-venv/bin/python" tools/update_signing.py sign artifacts --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
+          unset KEYMELIER_UPDATE_SIGNING_KEY
+          "$RUNNER_TEMP/signing-venv/bin/python" tools/update_signing.py verify artifacts --tag "$RELEASE_TAG" --commit "$GITHUB_SHA"
       - name: Generate Russian release notes
         env:
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
@@ -371,15 +387,14 @@ jobs:
           Русскоязычная сборка форка [KeyMelier](https://github.com/FiraSenax/KeyMelier) от **Basil-AS** для Windows, macOS и Linux.
 
           ### Что включено
-          - Поддержка системных хранилищ **Windows** (Windows Hello / \`webauthn.dll\` и личные сертификаты \`CurrentUser\My\`) и **macOS** (Связка ключей / Touch ID / Secure Enclave / личные сертификаты) в списке устройств, матрице резервирования и диагностике ОС, включая импорт passkeys из CSV/JSON без сохранения паролей.
-          - Полная встроенная русская локализация интерфейса, системных диалогов подтверждения, установщика Windows и Qt WebEngine (все 11 исходных языков сохранены).
-          - Переключатель темы оформления (**Системная / День / Ночь**) в нижней панели и в настройках с автоматическим определением системной темы по умолчанию.
-          - Проверка обновлений приложения из репозитория \`Basil-AS/KeyMelier-RU\` с поддержкой тегов форка \`-ru.N\`.
-          - Исправление пустого окна Edge WebView2 на Windows (документ удерживается ниже лимита 2 МиБ \`NavigateToString\`).
-          - Windows: временный профиль WebView2 при запуске через UAC под другой учётной записью с явным согласием, без изменения глобальных ACL или отключения защиты. Путь сеанса передаётся и pywebview, и WebView2.
-          - Автоматические проверки portable EXE и установленного Setup на Windows Server 2022, включая русский интерфейс, JS-мост и очистку временного профиля. Реальный запуск через UAC с двумя учётными записями на Windows 10/11 требует отдельной интерактивной проверки.
+          - **Windows UAC / WebView2:** автоматическое определение SID интерактивного рабочего стола (через токен окна оболочки и процессы сеанса, без зависимости от WTS/LookupAccountName и без блокирующего окна подтверждения) и создание изолированного сеансового профиля в \`%ProgramData%\\KeyMelier\\WebView2\` с защищённым DACL и контролем ошибок инициализации WebView2.
+          - **Криптографически подписанный механизм обновлений:** загрузка и проверка обновлений прямо внутри приложения с подписью \`SHA256SUMS.txt.sig\` (Ed25519), прогресс-баром, размером пакета, просмотром списка изменений и явным подтверждением запуска установщика.
+          - **Поддержка Рутокен, JaCarta и ESMART (PKCS#11 + PC/SC + FIDO2):** изолированное чтение подключённых токенов через установленные модули PKCS#11 (\`rtPKCS11ECP\`, \`rtPKCS11\`, \`jcPKCS11-2\`, \`isbc_pkcs11_main\`) по стандартам OASIS PKCS#11 v2.40 и ТК 26 МР 26.2.007-2017, расшифровка механизмов ГОСТ/PKI, просмотр и экспорт публичных X.509/ГОСТ-сертификатов, диагностика PC/SC-считывателей и отображение в списке устройств, «Всех ключах» и матрице.
+          - **Компактный современный интерфейс и таблицы:** переработаны отступы, типографика, боковая панель, карточки и плотность матриц/таблиц для удобной работы на экранах Windows/macOS/Linux.
+          - **Системные хранилища ОС:** Windows Hello / \`CurrentUser\\My\` и macOS Keychain / Touch ID / Secure Enclave, переключатель темы (**Системная / День / Ночь**) и полная русская локализация (все 12 языков).
 
           ### Состояние подписей
+          - **Обновления приложения:** \`SHA256SUMS.txt\` подписан Ed25519-ключом форка (\`SHA256SUMS.txt.sig\`).
           - **Windows:** без подписи Authenticode. Для ZIP-версии перед запуском снимите блокировку Mark of the Web (\`Get-ChildItem -Recurse -File | Unblock-File\`).
           - **macOS:** локальная ad-hoc подпись, без нотаризации Apple.
           - **Linux:** AppImage без подписи (x86_64 и aarch64).

@@ -205,8 +205,9 @@ async function importPlatformPasskeys(token) {
 
 function renderPlatformCerts(el, st) {
   const certs = st.certificates || [];
-  const storeTitle = st.authenticator === 'windows_hello' ? t('plat.cert.winTitle')
-    : st.authenticator === 'macos_keychain' ? t('plat.cert.macTitle') : t('plat.cert.linuxTitle');
+  const storeTitle = st.pkcs11 ? `${st.vendor || 'PKCS#11'} · ${t('vendor.certs')}`
+    : st.authenticator === 'windows_hello' ? t('plat.cert.winTitle')
+      : st.authenticator === 'macos_keychain' ? t('plat.cert.macTitle') : t('plat.cert.linuxTitle');
   const card = uiElement('section', {class: 'card'},
     uiElement('h2', {}, storeTitle),
     uiElement('p', {class: 'card-text'}, t('plat.cert.hint')));
@@ -224,6 +225,7 @@ function renderPlatformCerts(el, st) {
         uiElement('div', {class: 'pgp-key-head'},
           uiElement('span', {class: 'pgp-slot'}, c.subject || c.slot),
           uiElement('span', {class: 'pill'}, c.algorithm),
+          c.kep ? uiElement('span', {class: 'pill ok'}, t('vendor.kep')) : null,
           c.expired ? uiElement('span', {class: 'pill bad'}, t('piv.expired'))
             : c.expires_soon ? uiElement('span', {class: 'pill warn'}, t('piv.expiresSoon')) : null),
         uiElement('div', {class: 'muted pgp-meta'}, meta),

@@ -121,7 +121,7 @@
   };
 
   const settings = { history_enabled: true, remember_sites: true, lang: 'en', stateless: false, system_languages: ['en-US'],
-    onboarding_done: true, platform: 'darwin', show_platform_store: false,
+    onboarding_done: true, platform: 'darwin', show_platform_store: false, show_pkcs11_tokens: false,
     build: { signed: false, notarized: false, ci: true, commit: '4216033e9d042fa2a010ffeb0374756297418b09', modified: false } };
   const platInfo = {
     platform: 'darwin', authenticator: 'macos_keychain', store_label: 'macOS Keychain & Secure Enclave',
@@ -145,6 +145,43 @@
     not_before: iso(100 * D), not_after: new Date(now + 400 * D).toISOString(), expired: false, expires_soon: false,
     algorithm: 'ECC P-256', sha256: 'A1B2C3D4E5F60708', has_private_key: true, provider: 'macOS Keychain',
   }];
+  const rutokenCerts = [{
+    slot: 'p11-1', label: 'GOST QES 2026', subject: 'CN=Erika Mustermann,O=Example LLC', issuer: 'CN=Example QES CA',
+    self_signed: false, not_before: iso(60 * D), not_after: new Date(now + 305 * D).toISOString(),
+    expired: false, expires_soon: false, algorithm: 'ГОСТ Р 34.10-2012 (256)', sha256: '4100ABCD99887766',
+    kep: true, pem: '-----BEGIN CERTIFICATE-----\nDEMOGOST\n-----END CERTIFICATE-----\n', provider: 'Rutoken · rtPKCS11ECP',
+  }];
+  const rutokenToken = {
+    id: 'pkcs11-rutoken-ecp-4100abcd', path: 'pkcs11://rutoken-ecp/0', product_name: 'Rutoken ECP 3.0',
+    serial_number: '4100abcd', manufacturer: 'Aktiv Co.', aaguid: null,
+    fido2_versions: ['PKCS#11 v2.40'], extensions: ['GOST-2012', 'RSA'],
+    options: { rk: false, up: false, plat: false, clientPin: true, credMgmt: false }, pin_protocols: [],
+    max_cred_count: null, firmware_version_raw: null, firmware_version_str: '30.2',
+    first_seen: iso(1 * H), vendor_id: 0x0a89, product_id: 0x0030, form_factor: 'token-rutoken',
+    security_status: 'OK', cve_ids: [], advisories: [], mds_state: 'current', algorithms: [],
+    history_id: 'r1r1r1r1r1r1r1r1', is_pkcs11: true,
+    pkcs11_info: {
+      module_id: 'rutoken-ecp', vendor: 'Rutoken', label: 'Rutoken ECP 3.0', model: 'Rutoken ECP 3.0',
+      manufacturer: 'Aktiv Co.', serial: '4100abcd', hardware: '2.0', firmware: '30.2',
+      reader: 'Aktiv Rutoken ECP 00 00', library: '2.23', cryptoki: '2.40',
+      mechanisms: ['ГОСТ Р 34.10-2012 (512 + Стрибог)', 'ГОСТ Р 34.11-2012 (256)', 'RSA PKCS#1'],
+      mechanism_count: 3, has_gost: true,
+      certificate_count: 1, expired_certificates: 0, expiring_certificates: 0,
+      free_private: 48128, total_private: 65536,
+      pin_flags: ['USER_PIN_INITIALIZED'], min_pin: 6, max_pin: 32,
+      retired_ecp2: false, certificates: rutokenCerts,
+    },
+  };
+  const vendorInventoryData = {
+    modules: [
+      { id: 'rutoken-ecp', vendor: 'Rutoken', status: 'ok', library: '2.23', cryptoki: '2.40',
+        tokens: [{ model: 'Rutoken ECP 3.0', label: 'Rutoken ECP 3.0', serial: '4100abcd' }] },
+      { id: 'rutoken-legacy', vendor: 'Rutoken', status: 'not_found', library: null, cryptoki: null, tokens: [] },
+      { id: 'jacarta', vendor: 'JaCarta', status: 'ok', library: '3.3', cryptoki: '2.40', tokens: [] },
+      { id: 'esmart', vendor: 'ESMART', status: 'not_found', library: null, cryptoki: null, tokens: [] },
+    ],
+    pcsc_readers: [{ vendor: 'Rutoken', reader: 'Aktiv Rutoken ECP 00 00' }],
+  };
   let platRps = [];
   const syncPlatHistory = () => {
     history.p1p1p1p1p1p1p1p1 = {
@@ -156,6 +193,14 @@
       events: [{ ts: iso(1 * H), type: 'connected' }],
     };
   };
+  const syncPkcs11History = () => {
+    history.r1r1r1r1r1r1r1r1 = {
+      key_id: 'r1r1r1r1r1r1r1r1', first_seen: iso(1 * H), last_seen: iso(0), connect_count: 1, label: '',
+      snapshot: { ...rutokenToken }, sites: [], sites_updated: null,
+      inventory: { piv: { items: [{ slot: 'p11-1', label: 'GOST QES 2026' }], updated: iso(0) } },
+      events: [{ ts: iso(1 * H), type: 'connected' }],
+    };
+  };
   const api = {
     get_settings: () => ({ ...settings }),
     set_settings: ({ values }) => {
@@ -164,8 +209,13 @@
         if (values.show_platform_store) syncPlatHistory();
         else delete history.p1p1p1p1p1p1p1p1;
       }
+      if (values && 'show_pkcs11_tokens' in values) {
+        if (values.show_pkcs11_tokens) syncPkcs11History();
+        else delete history.r1r1r1r1r1r1r1r1;
+      }
       return { ...settings };
     },
+    vendor_token_inventory: () => vendorInventoryData,
     platform_status: () => ({ enabled: !!settings.show_platform_store, token_id: platToken.id, product_name: platToken.product_name, info: platInfo }),
     platform_passkey_add: ({ rp_id, user_name = '', display_name = '' }) => {
       const clean = String(rp_id || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
@@ -206,7 +256,13 @@
         metadata: { entries: 531, verified: true, current: true, revocation_checked: true, fetched: iso(6 * H) }, last_check: iso(6 * H) },
       recent_errors: [{ time: iso(H).slice(0, 16) + 'Z', operation: 'pin_update', code: 'pin_invalid' }], ui_script_errors: 0 }),
     check_updates: () => api.data_status(),
-    tokens: () => ({ tokens: settings.show_platform_store ? [...tokens, platToken] : tokens }),
+    tokens: () => ({
+      tokens: [
+        ...tokens,
+        ...(settings.show_platform_store ? [platToken] : []),
+        ...(settings.show_pkcs11_tokens ? [rutokenToken] : []),
+      ],
+    }),
     history_list: () => ({ keys: Object.values(history).map(summary) }),
     history_get: ({ kid }) => history[kid],
     sync_status: () => ({ available: true, active: true, configured: true, folder: '/Users/erika/Library/Mobile Documents/com~apple~CloudDocs/KeyMelier',
@@ -241,8 +297,8 @@
               display_name: 'Erika Mustermann', cred_protect: 2, large_blob: false }] })) }),
     fingerprints: () => ({ supported: false }),
     function_test_info: () => ({ needs_pin: false }),
-    card_apps: ({ token_id }) => token_id === platToken.id
-      ? { reader: false, apps: { oath: false, piv: true, openpgp: false, otp: false } }
+    card_apps: ({ token_id }) => (token_id === platToken.id || token_id === rutokenToken.id)
+      ? { reader: token_id === rutokenToken.id, apps: { oath: false, piv: true, openpgp: false, otp: false } }
       : ({ reader: true, apps: token_id === 'demo-t2'
         ? { oath: false, piv: false, openpgp: true, otp: false }
         : { oath: true, piv: true, openpgp: true, otp: true, interfaces: true } }),
@@ -253,13 +309,21 @@
       name: 'Erika Mustermann', url: 'https://example.com/erika.asc', can_touch: true, algorithms: ['ed25519', 'p256', 'rsa2048', 'rsa4096'] }),
     piv: ({ token_id } = {}) => token_id === platToken.id
       ? { platform: true, authenticator: 'macos_keychain', certificates_readable: true, certificates: platCerts }
-      : piv,
-    piv_export: () => ({ pem: '-----BEGIN CERTIFICATE-----\nDEMO\n-----END CERTIFICATE-----\n' }),
+      : token_id === rutokenToken.id
+        ? { platform: true, pkcs11: true, vendor: 'Rutoken', certificates_readable: true, certificates: rutokenCerts, info: rutokenToken.pkcs11_info }
+        : piv,
+    piv_export: ({ token_id } = {}) => token_id === rutokenToken.id
+      ? { pem: rutokenCerts[0].pem }
+      : ({ pem: '-----BEGIN CERTIFICATE-----\nDEMO\n-----END CERTIFICATE-----\n' }),
     otp: () => ({ slots: [{ slot: 1, configured: true, touch: true }, { slot: 2, configured: true, touch: false }], led_inverted: false, input_monitoring: true }),
     // a test can play the key's fingerprint sensor: window.__demoUv(args) returns a promise
     unlock: (a) => (a.method === 'uv' && window.__demoUv ? window.__demoUv(a) : { unlocked: true, ttl: 300 }),
     unlock_cancel: () => { window.__demoUvCancel?.(); return { cancelled: true }; },
-    read_contents: ({ token_id } = {}) => token_id === platToken.id ? { sites: platRps.length, piv: platCerts.length } : ({ sites: 5, oath: 4, openpgp: 3, piv: 1 }),
+    read_contents: ({ token_id } = {}) => token_id === platToken.id
+      ? { sites: platRps.length, piv: platCerts.length }
+      : token_id === rutokenToken.id
+        ? { sites: 0, piv: rutokenCerts.length }
+        : ({ sites: 5, oath: 4, openpgp: 3, piv: 1 }),
     lock: () => ({ unlocked: false }),
     interfaces: () => ({ locked: false, transports: {
       usb: { OTP: true, U2F: true, FIDO2: true, OATH: true, PIV: true, OPENPGP: true, HSMAUTH: false },

@@ -1135,6 +1135,28 @@ async function main() {
       await js('call("set_settings", { values: { show_platform_store: false } }).then(async s => { appSettings = s; await loadTokens(); await loadHistory(); selectToken("demo-yk5"); });');
     }
   });
+  await test('settings update center and PKCS#11 vendor tokens (Rutoken / JaCarta / ESMART)', async () => {
+    try {
+      await click('#nav-settings');
+      await until('!!$("settings-update-body") && !!$("show-pkcs11-tokens")', 'update card and vendor tokens card');
+      assert(await js('$("settings-update-body").textContent.length > 0'), 'settings update card rendered');
+      await click('#settings-vendor-card button');
+      await until('$("settings-vendor-card").textContent.includes("rtPKCS11ECP")', 'PKCS#11 modules table rendered');
+      await click('#show-pkcs11-tokens');
+      await until('tokens.has("pkcs11-rutoken-ecp-4100abcd") && !!document.querySelector("#key-list [data-id=pkcs11-rutoken-ecp-4100abcd]")', 'Rutoken in sidebar');
+      await click('#key-list [data-id="pkcs11-rutoken-ecp-4100abcd"]');
+      await until('selectedId === "pkcs11-rutoken-ecp-4100abcd"', 'Rutoken selected');
+      await focus('#tab-more-btn');
+      await press('ArrowDown');
+      await until('!$("tab-more-menu").classList.contains("hidden") && !document.querySelector("[data-tab=piv]").classList.contains("hidden")', 'advanced menu with PIV open');
+      await click('[data-tab="piv"]');
+      await until('$("piv-content").textContent.includes("Erika Mustermann") && $("piv-content").textContent.includes("34.10-2012")', 'GOST QES cert rendered');
+      await click('#nav-accounts');
+      await until('document.querySelector("#accounts-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken column in backup matrix');
+    } finally {
+      await js('call("set_settings", { values: { show_pkcs11_tokens: false } }).then(async s => { appSettings = s; await loadTokens(); await loadHistory(); selectToken("demo-yk5"); });');
+    }
+  });
   await test('read feedback, dialog completion, batch cancellation and algorithm results', async () => {
     await callPage(send, require('./read_results.cjs'));
   });

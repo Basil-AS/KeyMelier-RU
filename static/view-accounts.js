@@ -261,6 +261,27 @@ function renderTiles(token) {
       value: t(p.biometrics ? 'det.yes' : 'det.no'),
       sub: p.webauthn_api_version ? `WebAuthn API v${p.webauthn_api_version}` : (p.secure_enclave ? 'Secure Enclave' : token.firmware_version_str || ''),
       tab: 'details' }));
+  } else if (token.is_pkcs11) {
+    const k = token.pkcs11_info || {};
+    const certCount = k.certificate_count ?? (entry?.inventory?.piv?.items?.length || 0);
+    tiles.push(tile({ cls: k.expired_certificates ? 'warn' : certCount ? 'info' : 'neutral', iconName: 'key',
+      label: t('vendor.certs'), primary: true,
+      value: t(certCount === 1 ? 'plat.tile.certs1' : 'plat.tile.certsN', { n: certCount }),
+      sub: k.expired_certificates ? t('plat.tile.certsExpired', { n: k.expired_certificates }) : t('plat.tile.certsSub'),
+      tab: 'piv' }));
+    tiles.push(tile({ cls: k.retired_ecp2 ? 'warn' : 'ok', iconName: 'shield',
+      label: t('vendor.crypto'),
+      value: k.has_gost ? 'ГОСТ Р 34.10-2012' : 'PKI RSA / ECC',
+      sub: `PKCS#11 ${k.cryptoki || '2.40'} · ${k.mechanism_count || 0} ${t('vendor.mech').toLowerCase()}`,
+      tab: 'security' }));
+    if (k.total_private != null || k.total_public != null) {
+      const free = k.free_private ?? k.free_public;
+      const tot = k.total_private ?? k.total_public;
+      const kb = n => n == null ? '—' : `${Math.round(n / 1024)} KB`;
+      tiles.push(tile({ cls: 'neutral', iconName: 'lock',
+        label: t('vendor.mem'), value: `${kb(free)} / ${kb(tot)}`,
+        sub: k.reader || token.manufacturer, tab: 'details' }));
+    }
   } else {
     // PIN
     if (!('clientPin' in o)) {

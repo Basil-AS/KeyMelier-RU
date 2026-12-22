@@ -117,6 +117,7 @@ function formFactor(token) {
 function keyArt(token, size) {
   const ff = formFactor(token);
   if (token.is_platform || ff.startsWith('platform-')) return platformArtSvg(ff, size);
+  if ((token.is_pkcs11 || ff.startsWith('token-')) && typeof vendorTokenArtSvg === 'function') return vendorTokenArtSvg(ff, size);
   const usbC = ff.includes('usb-c');
   const lightning = ff.includes('lightning');
   const nano = ff.includes('nano');
@@ -186,6 +187,9 @@ const CARD_TABS = { oath: 'oath', piv: 'piv', openpgp: 'openpgp', otp: 'otp' };
 function tabAllowed(token, tab) {
   if (token.is_platform) {
     return (token.offline ? OFFLINE_TABS : ['overview', 'passkeys', 'piv', 'history', 'security', 'details']).includes(tab);
+  }
+  if (token.is_pkcs11) {
+    return (token.offline ? OFFLINE_TABS : ['overview', 'piv', 'history', 'security', 'details']).includes(tab);
   }
   if (tab === 'fingerprints' && !isBio(token)) return false;
   if (CARD_TABS[tab]) return !token.offline && !!cardApps.get(token.id)?.[CARD_TABS[tab]];
@@ -277,7 +281,7 @@ function sidebarKeyNode(tok, historyEntry = null) {
     uiElement('span', {class: 'key-item-text'}, uiElement('span', {class: 'key-item-name'}, displayName(tok)),
       uiElement('span', {class: 'key-item-sub', title: subtitle}, subtitle)));
   if (!offline) {
-    if (tok.is_platform) {
+    if (tok.is_platform || tok.is_pkcs11) {
       row.append(uiElement('span', {class: 'quick-lock', 'data-read': tok.id, role: 'button', tabindex: '0',
         title: t('plat.refresh')}, iconNode('refresh', 15)));
     } else {
@@ -387,7 +391,7 @@ function renderKeyView(token) {
     accPill.textContent = t('acccheck.pill', { s: acc.text });
   }
 
-  $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline || !!token.is_platform);
+  $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline || !!token.is_platform || !!token.is_pkcs11);
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('hidden', !tabAllowed(token, b.dataset.tab)));
   if (!tabAllowed(token, activeTab)) switchTab('overview');
   syncTabMore();
@@ -443,6 +447,18 @@ function securityChecks(token) {
     const order = { crit: 0, warn: 1, info: 2, ok: 3 };
     return checks.sort((a, b) => order[a.level] - order[b.level]);
   }
+  if (token.is_pkcs11) {
+    const k = token.pkcs11_info || {};
+    if (k.retired_ecp2) add('warn', 'vendor.retiredEcp2', {}, 'security');
+    if (k.expired_certificates) add('warn', 'plat.chk.certExpired', { n: k.expired_certificates }, 'piv');
+    else if (k.expiring_certificates) add('info', 'plat.chk.certExpiring', { n: k.expiring_certificates }, 'piv');
+    const pinFlags = k.pin_flags || [];
+    const pinWarn = pinFlags.some(f => f.includes('LOCKED') || f.includes('LOW') || f.includes('FINAL_TRY') || f.includes('TO_BE_CHANGED'));
+    if (pinWarn) checks.push({ level: 'warn', text: `${t('vendor.pin')}: ${pinFlags.join(', ')}`, tab: 'details', group: 'device' });
+    else add('ok', 'chk.noVulns');
+    const order = { crit: 0, warn: 1, info: 2, ok: 3 };
+    return checks.sort((a, b) => order[a.level] - order[b.level]);
+  }
   const policyWarning = policySourceWarning(token);
 
   const revoked = ['REVOKED', 'ATTESTATION_KEY_COMPROMISE', 'USER_KEY_REMOTE_COMPROMISE', 'USER_KEY_PHYSICAL_COMPROMISE'];
@@ -493,6 +509,11 @@ function keyCapabilities(token) {
       { area: 'passkeys', state: p.passkey_list_ok ? 'full' : 'partial', text: p.passkey_list_ok ? 'plat.cap.pkLive' : 'plat.cap.pkManual' },
       { area: 'piv', state: p.certificates_readable ? 'full' : 'none', text: p.certificates_readable ? 'plat.cap.certFull' : 'plat.cap.certNone' },
       { area: 'bio', state: p.biometrics ? 'full' : 'none', text: p.biometrics ? 'plat.cap.bioFull' : 'cap.bio.none' },
+    ];
+  }
+  if (token.is_pkcs11) {
+    return [
+      { area: 'piv', state: 'full', text: 'plat.cap.certFull' },
     ];
   }
   const o = token.options || {};
@@ -606,7 +627,7 @@ function accountCheck(token) {
 // read right away while still unlocked. FIDO 2.0 keys: the passkey search.
 async function readKey(tok) {
   if (!tok || tok.offline || !tokens.has(tok.id)) return 'removed';
-  if (tok.is_platform) {
+  if (tok.is_platform || tok.is_pkcs11) {
     $('read-btn').disabled = true;
     try { return await readContentsNow(tok); }
     finally { $('read-btn').disabled = false; }
@@ -772,6 +793,7 @@ function renderSettingsView() {
     </section>
     <section class="card">
       <h2>${escHtml(t('upd.settings'))}</h2>
+      <div id="settings-update-body"></div>
       ${appSettings.update_managed ? `<p class="card-text">${escHtml(t('upd.managed'))}</p>` : `
       <label class="switch-row">
         <input type="checkbox" id="include-rc-updates" ${appSettings.include_rc_updates === true ? 'checked' : ''} ${updateFlow?.stage === 'downloading' ? 'disabled' : ''}>
@@ -823,8 +845,11 @@ function renderSettingsView() {
       </div>
     </section>
     <section class="card" id="settings-platform-card"></section>
+    <section class="card" id="settings-vendor-card"></section>
     ${syncCardHtml()}`;
+  renderSettingsUpdateCard();
   renderSettingsPlatformCard();
+  if (typeof renderVendorTokenCard === 'function') renderVendorTokenCard();
 }
 
 // Everything known about keys and accounts as JSON or CSV (names only, no secrets)
@@ -847,6 +872,7 @@ function showSettingsView() {
   render();
   loadSync();
   loadPlatformDiagnostics();
+  if (typeof loadVendorInventory === 'function' && !vendorInventory) loadVendorInventory(true);
 }
 
 
@@ -900,6 +926,9 @@ function renderSecurity(token) {
   if (token.is_platform) {
     const p = token.platform_info || {};
     html = `<div class="att-summary ${p.keyring_ready && p.available ? 'pass' : 'partial'}">${escHtml(t(p.keyring_ready && p.available ? 'plat.sec.ok' : 'plat.sec.warn'))}</div>`;
+  } else if (token.is_pkcs11) {
+    const k = token.pkcs11_info || {};
+    html = `<div class="att-summary ${k.retired_ecp2 ? 'partial' : 'pass'}">${escHtml(k.retired_ecp2 ? t('vendor.retiredEcp2') : (k.has_gost ? 'PKCS#11 · ГОСТ Р 34.10-2012 (ТК 26)' : 'PKCS#11 · PKI RSA / ECC'))}</div>`;
   } else {
     const sum = attestationSummary(att, token);
     html = sum.cls === 'running'
@@ -949,12 +978,18 @@ function renderSecurity(token) {
   };
 
   const pInfo = token.is_platform ? (token.platform_info || {}) : null;
+  const kInfo = token.is_pkcs11 ? (token.pkcs11_info || {}) : null;
   $('sec-mds').innerHTML = buildKv([
     ...(pInfo ? [
       [t('plat.diag.keyring'), pInfo.keyring_ready ? t('plat.diag.ready') : t('plat.diag.unavailable')],
       [t('plat.diag.biometrics'), t(pInfo.biometrics ? 'det.yes' : 'det.no')],
       [t('plat.diag.certs'), pInfo.certificates_readable ? String(pInfo.certificate_count ?? 0) : t('plat.diag.unavailable')],
       [t('plat.diag.readers'), String(pInfo.smartcard_readers ?? 0)],
+    ] : kInfo ? [
+      [t('vendor.mod'), `${kInfo.module_id || '—'} (v${kInfo.library || '?'})`],
+      [t('vendor.certs'), String(kInfo.certificate_count ?? 0)],
+      [t('vendor.mech'), `${kInfo.mechanism_count ?? 0}`],
+      [t('vendor.pin'), (kInfo.pin_flags || []).join(', ') || '—'],
     ] : [
       [t('sec.mds.description'), token.mds_description || t(
         token.mds_state === 'not_found' ? 'sec.mds.notFound' :
@@ -972,6 +1007,7 @@ function renderDetails(token) {
   const aaguidKey = t('det.aaguid');
   const firstSeenLabel = token.offline ? t('hist.lastSeen') : t('det.firstSeen');
   const firstSeenValue = token.offline ? token.last_seen : token.first_seen;
+  const kInfo = token.is_pkcs11 ? (token.pkcs11_info || {}) : null;
   $('det-identity').innerHTML = buildKv([
     [t('det.manufacturer'), token.manufacturer],
     [t('det.product'), token.product_name || '—'],
@@ -979,6 +1015,7 @@ function renderDetails(token) {
     ...(token.form_factor ? [[t('det.formFactor'), t(`ff.${token.form_factor}`)]] : []),
     ...(token.nfc != null ? [[t('det.nfc'), token.nfc ? t('det.yes') : t('det.no')]] : []),
     ...(token.fips ? [[t('det.fips'), t('det.yes')]] : []),
+    ...(kInfo?.reader ? [[t('vendor.readers'), kInfo.reader]] : []),
     [t('det.firmware'), token.firmware_version_str || t('unknown')],
     [firstSeenLabel, firstSeenValue ? new Date(firstSeenValue).toLocaleString(LANG) : '—'],
   ]) + `<dt>${escHtml(aaguidKey)}</dt><dd>${aaguidValueHtml(token)}</dd>`;
@@ -992,6 +1029,7 @@ function renderDetails(token) {
   $('det-protocols').innerHTML = buildKv([
     [t('det.versions'), (token.fido2_versions || []).join(', ') || '—'],
     [t('det.extensions'), (token.extensions || []).join(', ') || '—'],
+    ...(kInfo?.mechanisms?.length ? [[t('vendor.mech'), kInfo.mechanisms.join(', ')]] : []),
     [t('det.pinProtocols'), (token.pin_protocols || []).join(', ') || '—'],
     [t('det.maxCreds'), token.max_cred_count != null ? String(token.max_cred_count) : '—'],
   ]);
@@ -1103,7 +1141,7 @@ function switchTab(tab) {
   if (tab === 'otp' && token) loadOtp(token);
   if (tab === 'settings' && token) loadInterfaces(token);
   if (tab !== 'oath') stopOathTimer();
-  if (tab === 'security') { if (token && !token.is_platform) loadFunctionTest(token); else renderFunctionTest(); }
+  if (tab === 'security') { if (token && !token.is_platform && !token.is_pkcs11) loadFunctionTest(token); else renderFunctionTest(); }
 }
 
 // ── Data freshness ──────────────────────────────────────────────────────────
@@ -1120,25 +1158,84 @@ function renderUpdateBanner() {
   $('version-text').textContent = app?.current || '';
   const show = !!(app && !app.managed && (app.revoked || app.code === 'update_revocation_state' || (app.newer && app.url)));
   $('update-banner').classList.toggle('hidden', !show);
-  if (!show) return;
-  const btn = $('update-btn');
-  btn.disabled = false;
-  if (app.revoked || app.code === 'update_revocation_state') {
-    $('update-text').textContent = t(app.revoked ? 'err.update_revoked' : 'err.update_revocation_state');
-    btn.textContent = t('upd.download');
-    btn.disabled = true;
-  } else if (updateFlow?.stage === 'downloading') {
-    $('update-text').textContent = t('upd.downloading', { pct: updateFlow.pct || 0 });
-    btn.textContent = t('upd.download');
-    btn.disabled = true;
-  } else if (updateFlow?.stage === 'ready') {
-    const readyKey = { win32: 'upd.ready.win', linux: 'upd.ready.linux' }[updateFlow.platform] || 'upd.ready.mac';
-    $('update-text').textContent = t(readyKey, { v: app.latest });
-    btn.textContent = t('upd.open');
-  } else {
-    $('update-text').textContent = t('upd.available', { v: app.latest });
-    btn.textContent = t(app.asset && updateFlow?.stage !== 'failed' ? 'upd.downloadInstall' : 'upd.download');
+  const bar = $('update-bar');
+  const fill = $('update-bar-fill');
+  if (bar?.classList) bar.classList.toggle('hidden', !show || updateFlow?.stage !== 'downloading');
+  if (fill?.style) fill.style.width = `${Math.max(4, Math.min(100, Number(updateFlow?.pct) || 0))}%`;
+  if (show) {
+    const btn = $('update-btn');
+    btn.disabled = false;
+    if (app.revoked || app.code === 'update_revocation_state') {
+      $('update-text').textContent = t(app.revoked ? 'err.update_revoked' : 'err.update_revocation_state');
+      btn.textContent = t('upd.download');
+      btn.disabled = true;
+    } else if (updateFlow?.stage === 'downloading') {
+      $('update-text').textContent = t('upd.downloading', { pct: updateFlow.pct || 0 });
+      btn.textContent = t('upd.download');
+      btn.disabled = true;
+    } else if (updateFlow?.stage === 'ready') {
+      const readyKey = { win32: 'upd.ready.win', linux: 'upd.ready.linux' }[updateFlow.platform] || 'upd.ready.mac';
+      $('update-text').textContent = t(readyKey, { v: app.latest });
+      btn.textContent = t('upd.open');
+    } else {
+      $('update-text').textContent = t('upd.available', { v: app.latest });
+      btn.textContent = t(app.asset && updateFlow?.stage !== 'failed' ? 'upd.downloadInstall' : 'upd.download');
+    }
   }
+  renderSettingsUpdateCard();
+}
+
+function renderSettingsUpdateCard() {
+  const host = $('settings-update-body');
+  if (!host || typeof uiElement !== 'function') return;
+  const app = dataStatus?.app;
+  if (app?.managed || appSettings.update_managed) {
+    host.replaceChildren();
+    return;
+  }
+  const parts = [];
+  const cur = app?.current || '—';
+  const badgeCls = app?.revoked || app?.code === 'update_revocation_state' ? 'pill bad'
+    : app?.newer ? 'pill warn' : 'pill ok';
+  const statusText = app?.revoked ? t('err.update_revoked')
+    : app?.code === 'update_revocation_state' ? t('err.update_revocation_state')
+      : updateFlow?.stage === 'downloading' ? t('upd.downloading', { pct: updateFlow.pct || 0 })
+        : updateFlow?.stage === 'ready' ? t({ win32: 'upd.ready.win', linux: 'upd.ready.linux' }[updateFlow.platform] || 'upd.ready.mac', { v: app.latest })
+          : app?.newer ? t('upd.available', { v: app.latest })
+            : app?.latest ? t('upd.upToDate') : t('data.pending');
+  const head = uiElement('div', { class: 'upd-summary' },
+    uiElement('span', { class: 'pill mono' }, `v${cur}`),
+    uiElement('span', { class: badgeCls }, statusText));
+  if (app?.asset?.size) {
+    head.append(uiElement('span', { class: 'muted' }, `${(app.asset.size / (1024 * 1024)).toFixed(1)} MB`));
+  }
+  if (app?.published_at) {
+    head.append(uiElement('span', { class: 'muted' }, new Date(app.published_at).toLocaleDateString(LANG)));
+  }
+  parts.push(head);
+  if (updateFlow?.stage === 'downloading') {
+    const fill = uiElement('div', { class: 'upd-bar-fill' });
+    fill.style.width = `${Math.max(4, Math.min(100, Number(updateFlow.pct) || 0))}%`;
+    parts.push(uiElement('div', { class: 'upd-bar' }, fill));
+  }
+  const checkBtn = uiElement('button', { type: 'button', class: 'btn btn-secondary', disabled: updateChecking || updateFlow?.stage === 'downloading' }, t('upd.check'));
+  checkBtn.addEventListener('click', () => checkForUpdates());
+  const actions = uiElement('div', { class: 'form-actions att-actions upd-actions' }, checkBtn);
+  const blocked = !!(app?.revoked || app?.code === 'update_revocation_state');
+  if (app?.newer && app?.url && !blocked) {
+    const label = updateFlow?.stage === 'ready' ? t('upd.open')
+      : t(app.asset && updateFlow?.stage !== 'failed' ? 'upd.downloadInstall' : 'upd.download');
+    const actBtn = uiElement('button', { type: 'button', class: 'btn btn-primary', disabled: updateFlow?.stage === 'downloading' }, label);
+    actBtn.addEventListener('click', () => onUpdateButton());
+    actions.append(actBtn);
+  }
+  parts.push(actions);
+  if (app?.newer && app?.notes) {
+    parts.push(uiElement('details', { class: 'upd-notes-wrap' },
+      uiElement('summary', {}, app.latest ? `v${app.latest}` : t('upd.settings')),
+      uiElement('div', { class: 'upd-notes' }, app.notes)));
+  }
+  host.replaceChildren(...parts);
 }
 
 async function onUpdateButton() {
@@ -1698,7 +1795,7 @@ function init() {
     if (readBtn) {
       ev.stopPropagation();
       const target = tokens.get(readBtn.dataset.read);
-      if (target?.is_platform) readContentsNow(target);
+      if (target?.is_platform || target?.is_pkcs11) readContentsNow(target);
       else openProbe(readBtn.dataset.read);
       return;
     }
@@ -1713,7 +1810,7 @@ function init() {
     ev.preventDefault();
     ev.stopPropagation();
     if (el.dataset.unlock) quickLockToggle(el.dataset.unlock);
-    else if (tokens.get(el.dataset.read)?.is_platform) readContentsNow(tokens.get(el.dataset.read));
+    else if (tokens.get(el.dataset.read)?.is_platform || tokens.get(el.dataset.read)?.is_pkcs11) readContentsNow(tokens.get(el.dataset.read));
     else openProbe(el.dataset.read);
   });
   $('nav-backup').addEventListener('click', showBackupView);
