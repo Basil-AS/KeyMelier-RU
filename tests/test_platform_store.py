@@ -302,6 +302,20 @@ class PlatformStoreServiceTests(unittest.TestCase):
         with self.assertRaises(PinError):
             self.svc.set_settings({"show_platform_store": "yes"})
 
+    def test_default_enabled_on_desktop_initializes_via_set_settings_and_init(self):
+        from keymelier_core import app_update  # import before patching sys.platform
+
+        with patch.object(app_update, "is_msix", return_value=False), \
+             patch.object(service_mod.sys, "platform", "darwin"):
+            svc1 = service_mod.KeyService(FakeScanner(), None, history=History(self.tmp / "h1.json", enabled=True, encrypted=False))
+            self.assertTrue(svc1.get_settings()["show_platform_store"])
+            svc1.set_settings({"show_platform_store": True})
+            self.assertEqual([t["id"] for t in svc1.tokens()["tokens"]], ["platform-windows"])
+
+            svc2 = service_mod.KeyService(FakeScanner(), None, history=History(self.tmp / "h2.json", enabled=True, encrypted=False))
+            svc2._init_platform_store()
+            self.assertEqual([t["id"] for t in svc2.tokens()["tokens"]], ["platform-windows"])
+
 
 if __name__ == "__main__":
     unittest.main()

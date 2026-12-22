@@ -725,14 +725,15 @@ class KeyService:
                     self.history.clear_sites()
         self._write_settings(settings)
         new_platform = self._platform_enabled()
-        if new_platform != old_platform:
-            if new_platform:
-                try:
-                    self._refresh_platform_store()
-                except Exception as e:
-                    logger.warning("Platform store enable failed (%s)", type(e).__name__)
-            else:
-                self._disable_platform_store()
+        with self._platform_lock:
+            has_platform = self._platform_state is not None
+        if new_platform and (not old_platform or ("show_platform_store" in (values or {}) and not has_platform)):
+            try:
+                self._refresh_platform_store()
+            except Exception as e:
+                logger.warning("Platform store enable failed (%s)", type(e).__name__)
+        elif not new_platform and (old_platform or has_platform):
+            self._disable_platform_store()
         if old_rc != (settings.get("include_rc_updates") is True):
             self._update_generation += 1
             self._app_update = None
