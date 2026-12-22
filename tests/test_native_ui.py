@@ -52,13 +52,21 @@ class NativeNavigationTests(unittest.TestCase):
         self.assertFalse(older_runtime.allow(own))
 
     def test_edge_cancels_navigation_and_handles_popups(self):
-        original, completed = Mock(), Mock()
+        original, completed, ready = Mock(), Mock(), Mock()
         edge = SimpleNamespace(EdgeChrome=type('Edge', (), {'on_navigation_start': original,
-                                                          'on_navigation_completed': completed}))
+                                                          'on_navigation_completed': completed,
+                                                          'on_webview_ready': ready}))
         with patch.dict('sys.modules', {'webview.platforms.edgechromium': edge}), \
              patch('webview.platforms.edgechromium', edge, create=True):
             native_ui._edge(native_ui.NavigationPolicy())
         view = edge.EdgeChrome()
+        view.form = SimpleNamespace(Close=Mock())
+        view.on_webview_ready(None, SimpleNamespace(IsSuccess=True))
+        ready.assert_called_once()
+        with patch("keymelier_core.windows_webview.show_error") as show:
+            view.on_webview_ready(None, SimpleNamespace(IsSuccess=False))
+            show.assert_called_once()
+        view.form.Close.assert_called_once()
         view.ishtml = False
         bootstrap = SimpleNamespace(Uri='about:blank', Cancel=False, NavigationId=1)
         view.on_navigation_start(None, bootstrap)

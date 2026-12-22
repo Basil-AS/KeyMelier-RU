@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v1.8.9-ru.1; leave empty for artifact-only build)'
+        description: 'Release tag to publish (select the same tag as the workflow ref; main builds are artifact-only)'
         type: string
         default: ''
         required: false
@@ -221,6 +221,32 @@ jobs:
           python tools/smoke_packaged.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/check_library_replacement.py
+      - name: Smoke-test installed Windows app with dedicated WebView2 profile
+        shell: python -I -S tools/build_output_guard.py pwsh {0}
+        env:
+          SMOKE_ARTIFACTS: build/installed-smoke-artifacts
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'KeyMelier-installed'
+          $installer = (Resolve-Path 'dist/KeyMelier-Windows-Setup.exe').Path
+          $setup = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="' + $install + '"')) -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exit code $($setup.ExitCode)" }
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'KeyMelier-WebView2-test'
+          New-Item -ItemType Directory -Path $env:WEBVIEW2_USER_DATA_FOLDER -Force | Out-Null
+          $marker = Join-Path $env:WEBVIEW2_USER_DATA_FOLDER 'keep.marker'
+          Set-Content -LiteralPath $marker -Value 'profile-parent'
+          python tools/smoke_packaged.py (Join-Path $install 'KeyMelier.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath $marker)) { throw 'Profile parent was deleted' }
+          if (Get-ChildItem -LiteralPath $env:WEBVIEW2_USER_DATA_FOLDER -Directory -Filter 'session-*') { throw 'Session profile was not cleaned' }
+      - name: Preserve Windows smoke-test failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fork-windows-smoke-diagnostics
+          path: |
+            build/smoke-artifacts
+            build/installed-smoke-artifacts
+          if-no-files-found: ignore
       - name: Package ZIP, SBOM, licenses and validate artifacts
         shell: python -I -S tools/build_output_guard.py pwsh {0}
         run: |
@@ -311,7 +337,7 @@ jobs:
 
   publish:
     needs: [build-macos, build-windows, build-linux]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -345,12 +371,13 @@ jobs:
           Русскоязычная сборка форка [KeyMelier](https://github.com/FiraSenax/KeyMelier) от **Basil-AS** для Windows, macOS и Linux.
 
           ### Что включено
-          - Поддержка системных хранилищ **Windows** (Windows Hello / `webauthn.dll` и личные сертификаты `CurrentUser\My`) и **macOS** (Связка ключей / Touch ID / Secure Enclave / личные сертификаты) в списке устройств, матрице резервирования и диагностике ОС, включая импорт passkeys из CSV/JSON без сохранения паролей.
+          - Поддержка системных хранилищ **Windows** (Windows Hello / \`webauthn.dll\` и личные сертификаты \`CurrentUser\My\`) и **macOS** (Связка ключей / Touch ID / Secure Enclave / личные сертификаты) в списке устройств, матрице резервирования и диагностике ОС, включая импорт passkeys из CSV/JSON без сохранения паролей.
           - Полная встроенная русская локализация интерфейса, системных диалогов подтверждения, установщика Windows и Qt WebEngine (все 11 исходных языков сохранены).
           - Переключатель темы оформления (**Системная / День / Ночь**) в нижней панели и в настройках с автоматическим определением системной темы по умолчанию.
           - Проверка обновлений приложения из репозитория \`Basil-AS/KeyMelier-RU\` с поддержкой тегов форка \`-ru.N\`.
           - Исправление пустого окна Edge WebView2 на Windows (документ удерживается ниже лимита 2 МиБ \`NavigateToString\`).
-          - Корректная поддержка \`WEBVIEW2_USER_DATA_FOLDER\` на Windows через изолированный подкаталог на каждый сеанс.
+          - Windows: временный профиль WebView2 при запуске через UAC под другой учётной записью с явным согласием, без изменения глобальных ACL или отключения защиты. Путь сеанса передаётся и pywebview, и WebView2.
+          - Автоматические проверки portable EXE и установленного Setup на Windows Server 2022, включая русский интерфейс, JS-мост и очистку временного профиля. Реальный запуск через UAC с двумя учётными записями на Windows 10/11 требует отдельной интерактивной проверки.
 
           ### Состояние подписей
           - **Windows:** без подписи Authenticode. Для ZIP-версии перед запуском снимите блокировку Mark of the Web (\`Get-ChildItem -Recurse -File | Unblock-File\`).
@@ -370,4 +397,5 @@ jobs:
           if [ "$IS_PRERELEASE" = "true" ]; then
             args+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" artifacts/* "${args[@]}"
+          gh release create "$RELEASE_TAG" artifacts/* "${args[@]}" --verify-tag --draft
+          gh release edit "$RELEASE_TAG" --draft=false

@@ -38,3 +38,22 @@ Each component retains its own license. The MIT license covers KeyMelier's
 own code (original project by Sven Frank; KeyMelier-RU fork by Basil-AS).
 Brand and FIDO metadata usage terms are documented separately in
 the notices; no endorsement by their owners is implied.
+
+
+Решение проблемы WebView2 при запуске через UAC
+------------------------------------------------
+Если KeyMelier запущен под другой учётной записью администратора,
+WebView2 может не иметь доступа к её локальному профилю.
+
+Предпочтительно войти в Windows непосредственно под администратором.
+В другом сеансе приложение предложит создать одноразовый профиль
+совместимости с доступом для двух конкретных учётных записей. Обычная
+учётная запись сможет изменять данные браузерного профиля текущего
+сеанса, поэтому используйте этот вариант только после согласия.
+Для явного запуска в таком режиме добавьте аргумент --webview2-compat.
+Глобальные ACL, политики безопасности и параметры песочницы не меняются.
+
+При явном WEBVIEW2_USER_DATA_FOLDER приложение создаёт отдельный
+подкаталог сеанса и передаёт его непосредственно в WebView2. Не настраивайте
+общий каталог с доступом на запись для всех пользователей.
+https://github.com/MicrosoftEdge/WebView2Feedback/issues/4672

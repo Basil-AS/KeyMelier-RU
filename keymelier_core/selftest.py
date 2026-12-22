@@ -17,6 +17,7 @@ checks passed) or 1. A watchdog ends a hung start with exit code 3.
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -37,6 +38,10 @@ PAGE_CHECKS = r"""
     const langs = Object.keys(STRINGS);
     const n = Object.keys(STRINGS.en).length;
     ok('page: 12 languages, complete', langs.length === 12 && langs.every(l => Object.keys(STRINGS[l]).length >= n), `${langs.length} languages, ${n} keys`);
+    const oldLang = LANG;
+    setLang('ru'); applyI18n();
+    ok('page: Russian UI rendered', LANG === 'ru' && /[А-Яа-яЁё]/.test($('nav-backup')?.textContent || ''));
+    setLang(oldLang); applyI18n();
     ok('page: translated text rendered', ($('nav-backup')?.textContent || '').trim().length > 0, $('nav-backup')?.textContent);
     ok('page: UI icons', typeof ICONS === 'object' && Object.keys(ICONS).length >= 10 && $('nav-backup-icon').querySelector('svg'), Object.keys(ICONS || {}).length);
     ok('page: service logos', typeof SERVICE_ICONS === 'object' && Object.keys(SERVICE_ICONS).length >= 1 && Object.values(SERVICE_ICONS).every(i => i.src.startsWith('data:image/svg+xml;base64,') && i.url.startsWith('https://')), Object.keys(SERVICE_ICONS || {}).length);
@@ -316,6 +321,25 @@ class SelfTest:
             self.result_path.with_name("page-snapshot.html").write_text(snapshot.get("html", ""), encoding="utf-8")
         checks = backend_checks(self.root, self.data_dir, self.static_dir, self.advisories) + page
         checks.extend(native_navigation_checks(self.window))
+        if sys.platform == "win32" and os.environ.get("KEYMELIER_SELFTEST_PROFILE_PARENT"):
+            # Prove the actual native browser used the session child (not
+            # merely that the Python configuration and startup succeeded).
+            try:
+                from keymelier_core.native_ui import on_ui
+                from webview.platforms import winforms
+
+                def user_data_folder():
+                    browser = winforms.BrowserView.instances[self.window.uid].browser
+                    return str(browser.webview.CoreWebView2.Environment.UserDataFolder)
+
+                actual = Path(on_ui(self.window, user_data_folder))
+                expected = Path(os.environ["WEBVIEW2_USER_DATA_FOLDER"])
+                parent = Path(os.environ["KEYMELIER_SELFTEST_PROFILE_PARENT"])
+                ok = (actual == expected and expected.parent == parent
+                      and expected.name.startswith("session-"))
+            except Exception:
+                ok = False
+            checks.append({"name": "native: WebView2 uses the isolated profile", "ok": ok, "info": ""})
         checks.append({"name": "page: no JavaScript errors", "ok": not self.ui_errors, "info": "; ".join(self.ui_errors)[:300]})
         self.passed = all(c["ok"] for c in checks)
         self.result_path.write_text(json.dumps({"passed": self.passed, "checks": checks}, indent=1), encoding="utf-8")

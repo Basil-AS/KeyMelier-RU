@@ -164,6 +164,22 @@ def _edge(policy):
     from webview.platforms import edgechromium
     original = edgechromium.EdgeChrome.on_navigation_start
     completed = edgechromium.EdgeChrome.on_navigation_completed
+    ready = edgechromium.EdgeChrome.on_webview_ready
+
+    def initialized(self, sender, args):
+        if args.IsSuccess:
+            return ready(self, sender, args)
+        # Do not leave an empty window or log a native exception containing
+        # profile paths. This callback runs on the owning Windows UI thread.
+        logger.error("WebView2 initialization failed")
+        from keymelier_core.windows_webview import show_error
+        import sys
+        try:
+            if "--self-test" not in sys.argv:
+                show_error()
+        finally:
+            self.form.Close()
+
 
     def navigate(self, sender, args):
         args.Cancel = True
@@ -186,6 +202,7 @@ def _edge(policy):
     def popup(self, sender, args):
         args.Handled = True
 
+    edgechromium.EdgeChrome.on_webview_ready = initialized
     edgechromium.EdgeChrome.on_navigation_start = navigate
     edgechromium.EdgeChrome.on_navigation_completed = finish
     edgechromium.EdgeChrome.on_new_window_request = popup

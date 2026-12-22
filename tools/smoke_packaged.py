@@ -72,6 +72,8 @@ def main() -> int:
            "APPDATA": str(home / "AppData" / "Roaming"), "LOCALAPPDATA": str(home / "AppData" / "Local"),
            **extra_env}
     env.pop("KEYMELIER_STATELESS", None)
+    if sys.platform == "win32" and env.get("WEBVIEW2_USER_DATA_FOLDER"):
+        env["KEYMELIER_SELFTEST_PROFILE_PARENT"] = env["WEBVIEW2_USER_DATA_FOLDER"]
     print(f"Starting {app} (temporary home {home})")
     try:
         proc = subprocess.Popen([str(app), "--self-test", str(result)], env=env, cwd=home,

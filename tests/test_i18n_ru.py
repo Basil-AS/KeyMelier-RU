@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import app
+from keymelier_core import windows_webview as app
 from keymelier_core.page import build_html
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,24 +84,26 @@ for (const lang of langs) {
             with patch.object(app.sys, "platform", "linux"), patch.dict(
                 os.environ, {"WEBVIEW2_USER_DATA_FOLDER": str(base)}, clear=False
             ):
-                self.assertEqual(app._windows_webview_storage(), (None, None))
+                self.assertEqual(app.prepare_profile(), (None, None))
 
             with patch.object(app.sys, "platform", "win32"), patch.dict(
                 os.environ, {"WEBVIEW2_USER_DATA_FOLDER": ""}, clear=False
-            ):
-                self.assertEqual(app._windows_webview_storage(), (None, None))
+            ), patch("keymelier_core.windows_webview._identities", return_value=("same", "same")):
+                self.assertEqual(app.prepare_profile(), (None, None))
 
             with patch.object(app.sys, "platform", "win32"), patch.dict(
                 os.environ, {"WEBVIEW2_USER_DATA_FOLDER": str(base)}, clear=False
             ):
-                session_dir, cleanup = app._windows_webview_storage()
+                session_dir, cleanup = app.prepare_profile()
                 self.assertIsNotNone(session_dir)
                 self.assertIsNotNone(cleanup)
                 session_path = Path(session_dir)
                 self.assertTrue(session_path.is_dir())
                 self.assertEqual(session_path.parent, base)
                 self.assertTrue(session_path.name.startswith("session-"))
+                self.assertEqual(os.environ["WEBVIEW2_USER_DATA_FOLDER"], session_dir)
                 cleanup()
+                self.assertEqual(os.environ["WEBVIEW2_USER_DATA_FOLDER"], str(base))
                 self.assertFalse(session_path.exists())
                 self.assertTrue(base.is_dir(), "Parent directory and its ACLs must be preserved")
 

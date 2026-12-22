@@ -1,0 +1,49 @@
+name: Queue RU release
+
+# A deliberate fork revision bump in main queues an exact, immutable tag.
+# Ordinary code changes do not publish releases.
+on:
+  push:
+    branches: [main]
+    paths: [keymelier_core/version.py]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  queue:
+    if: github.repository == 'Basil-AS/KeyMelier-RU' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: queue-fork-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Tag exact source and dispatch RU build
+        shell: python -I -S tools/build_output_guard.py bash {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(python3 -c 'from keymelier_core.version import __version__, RU_REVISION; print(f"v{__version__}-ru.{RU_REVISION}")')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-ru\.[1-9][0-9]*$ ]]
+          existing=$(git ls-remote --tags --refs origin "refs/tags/$tag")
+          if [ -z "$existing" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          elif [ "$(printf '%s\n' "$existing" | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "Release tag already belongs to another commit; increment RU_REVISION." >&2
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' >/dev/null 2>&1; then
+            echo "Release already exists; no replacement."
+            exit 0
+          fi
+          # workflow_dispatch is explicitly supported for the Actions token.
+          # A tag pushed by GITHUB_TOKEN alone does not trigger a new workflow.
+          gh workflow run fork-release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f tag="$tag" -f prerelease=false
