@@ -160,9 +160,11 @@ class Api:
         """Let the user pick a file to import; returns its text (or None)."""
         if self._window is None:
             return None
+        file_types = (("CSV / JSON (*.csv;*.json)", "All files (*.*)") if kind == "passkeys"
+                      else ("KeyMelier (*.json)", "All files (*.*)"))
         chosen = self._window.create_file_dialog(
             webview.FileDialog.OPEN, directory=str(Path.home() / "Documents"),
-            file_types=("KeyMelier (*.json)", "All files (*.*)"))
+            file_types=file_types)
         if not chosen:
             return None
         path = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
@@ -478,6 +480,7 @@ def main():
         except Exception as e:
             logger.warning("MDS3 unavailable: %s", type(e).__name__)
         pump.emit("mds_ready", service.mds_status())
+        threading.Thread(target=service._init_platform_store, daemon=True, name="platform-store").start()
         threading.Thread(target=scanner.run_forever, daemon=True, name="fido2-scanner").start()
         threading.Thread(target=service._run_update_loop, daemon=True, name="updates").start()
 

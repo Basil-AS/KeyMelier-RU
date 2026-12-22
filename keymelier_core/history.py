@@ -198,7 +198,7 @@ class History:
         kid = key_id(record)
         entry = self._entries.get(kid)
         if (entry is None and record.serial_number
-                and getattr(record, "serial_source", None) not in {"token2", "trussed"}):
+                and getattr(record, "serial_source", None) not in {"token2", "trussed", "platform"}):
             # Seen before without a serial (older KeyMelier or no vendor info):
             # continue that entry instead of starting a new one
             # Newly supported vendor identities must not inherit a possibly

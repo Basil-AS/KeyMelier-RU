@@ -67,6 +67,7 @@ function renderPiv() {
   const st = pivState;
   if (!st) return el.replaceChildren(loadingNode());
   if (st.error) return el.replaceChildren(retryErrorNode(st.error));
+  if (st.platform) { renderPlatformCerts(el, st); return; }
   const parts = [];
   if (pivForm) parts.push(pivFormNode(st));
   else if (pivError) parts.push(uiElement('p', {class: 'field-error'}, pivError));

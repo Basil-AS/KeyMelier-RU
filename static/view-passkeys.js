@@ -45,6 +45,7 @@ function renderPasskeys() {
   const el = $('pk-content');
   const st = pkState;
   const token = tokens.get(selectedId);
+  if (st?.platform) { renderPlatformPasskeys(el, st, token); return; }
   if (st && !st.supported && token && !token.offline) {
     el.innerHTML = probedPasskeysHtml(token);
     el.querySelector('[data-act=probe]').onclick = () => openProbe(token.id);

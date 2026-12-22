@@ -1108,6 +1108,33 @@ async function main() {
       await js('applyTheme("system", true); selectToken("demo-yk5");');
     }
   });
+  await test('OS platform store: diagnostics toggle, sidebar device, certs, passkey add and account matrix column', async () => {
+    try {
+      await click('#nav-settings');
+      await until('!!$("show-platform-store")', 'OS storage diagnostics card');
+      await click('#show-platform-store');
+      await until('tokens.has("platform-macos") && !!document.querySelector("#key-list [data-id=platform-macos]")', 'platform store in sidebar');
+      await click('#key-list [data-id="platform-macos"]');
+      await until('selectedId === "platform-macos"', 'platform store selected');
+      assert(await js('$("touch-banner").classList.contains("hidden")'), 'no hardware touch prompt for OS store');
+      await focus('#tab-more-btn');
+      await press('ArrowDown');
+      await until('!$("tab-more-menu").classList.contains("hidden") && !document.querySelector("[data-tab=piv]").classList.contains("hidden")', 'advanced menu with PIV open');
+      await click('[data-tab="piv"]');
+      await until('$("piv-content").textContent.includes("Erika Mustermann")', 'OS certificates rendered');
+      await click('[data-tab="passkeys"]');
+      await until('!!document.querySelector("[data-act=plat-pk-add]")', 'platform passkeys toolbar');
+      await click('[data-act="plat-pk-add"]');
+      await focus('#plat-pk-form .plat-rp'); await type('bitwarden.com');
+      await focus('#plat-pk-form .plat-user'); await type('erika@example.com');
+      await click('#plat-pk-form button[type=submit]');
+      await until('$("pk-content").textContent.includes("bitwarden.com")', 'manual entry added');
+      await click('#nav-accounts');
+      await until('document.querySelector("#accounts-content").textContent.includes("macOS Keychain")', 'platform store column in backup matrix');
+    } finally {
+      await js('call("set_settings", { values: { show_platform_store: false } }).then(async s => { appSettings = s; await loadTokens(); await loadHistory(); selectToken("demo-yk5"); });');
+    }
+  });
   await test('read feedback, dialog completion, batch cancellation and algorithm results', async () => {
     await callPage(send, require('./read_results.cjs'));
   });

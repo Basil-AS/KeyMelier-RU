@@ -33,6 +33,7 @@ SCRIPTS = (
     "view-piv.js",
     "view-otp.js",
     "view-key-settings.js",
+    "view-platform.js",
     "app.js",
 )
 

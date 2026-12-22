@@ -244,34 +244,53 @@ function renderTiles(token) {
       value: acc.text, sub: t('tile.accounts.sub'), view: 'accounts' }));
   }
 
-  // PIN
-  if (!('clientPin' in o)) {
-    notes.push(t('tile.pin.unsupportedNote'));
-  } else if (!o.clientPin) {
-    tiles.push(tile({ cls: 'warn', iconName: 'lock', label: t('tile.pin'), value: t('tile.pin.notSet'),
-      sub: t('tile.pin.notSetHint'), tab: 'pin' }));
+  if (token.is_platform) {
+    const p = token.platform_info || {};
+    const certCount = p.certificate_count ?? (entry?.inventory?.piv?.items?.length || 0);
+    tiles.push(tile({ cls: p.expired_certificates ? 'warn' : certCount ? 'info' : 'neutral', iconName: 'key',
+      label: t('plat.tile.certs'), primary: true,
+      value: t(certCount === 1 ? 'plat.tile.certs1' : 'plat.tile.certsN', { n: certCount }),
+      sub: p.expired_certificates ? t('plat.tile.certsExpired', { n: p.expired_certificates }) : t('plat.tile.certsSub'),
+      tab: 'piv' }));
+    tiles.push(tile({ cls: p.keyring_ready ? 'ok' : 'warn', iconName: 'lock',
+      label: t('plat.diag.keyring'),
+      value: t(p.keyring_ready ? 'plat.diag.ready' : 'plat.diag.unavailable'),
+      sub: p.store_label || token.manufacturer, tab: 'security' }));
+    tiles.push(tile({ cls: p.biometrics ? 'ok' : 'neutral', iconName: 'fingerprint',
+      label: t('plat.diag.biometrics'),
+      value: t(p.biometrics ? 'det.yes' : 'det.no'),
+      sub: p.webauthn_api_version ? `WebAuthn API v${p.webauthn_api_version}` : (p.secure_enclave ? 'Secure Enclave' : token.firmware_version_str || ''),
+      tab: 'details' }));
   } else {
-    tiles.push(tile({ cls: token.force_pin_change ? 'warn' : 'ok', iconName: 'lock', label: t('tile.pin'),
-      value: token.force_pin_change ? t('tile.pin.forceChange') : t('tile.pin.set'),
-      sub: t('tile.pin.minLen', { n: token.min_pin_length }), tab: 'pin' }));
-  }
+    // PIN
+    if (!('clientPin' in o)) {
+      notes.push(t('tile.pin.unsupportedNote'));
+    } else if (!o.clientPin) {
+      tiles.push(tile({ cls: 'warn', iconName: 'lock', label: t('tile.pin'), value: t('tile.pin.notSet'),
+        sub: t('tile.pin.notSetHint'), tab: 'pin' }));
+    } else {
+      tiles.push(tile({ cls: token.force_pin_change ? 'warn' : 'ok', iconName: 'lock', label: t('tile.pin'),
+        value: token.force_pin_change ? t('tile.pin.forceChange') : t('tile.pin.set'),
+        sub: t('tile.pin.minLen', { n: token.min_pin_length }), tab: 'pin' }));
+    }
 
-  // Key check (the device – not the accounts)
-  const secCls = { OK: 'ok', WARNING: 'warn', CRITICAL: 'crit' }[token.security_status] || 'neutral';
-  const cves = token.cve_ids || [];
-  const att = attestationSummary(token.attestation, token);
-  tiles.push(tile({ cls: secCls, iconName: 'shield', label: t('tile.keycheck'),
-    value: t(`status.${token.security_status}`),
-    sub: `${cves.length ? t('tile.security.cves', { n: cves.length }) : t('tile.security.noCves')} · ${att.short}`,
-    tab: 'security' }));
+    // Key check (the device – not the accounts)
+    const secCls = { OK: 'ok', WARNING: 'warn', CRITICAL: 'crit' }[token.security_status] || 'neutral';
+    const cves = token.cve_ids || [];
+    const att = attestationSummary(token.attestation, token);
+    tiles.push(tile({ cls: secCls, iconName: 'shield', label: t('tile.keycheck'),
+      value: t(`status.${token.security_status}`),
+      sub: `${cves.length ? t('tile.security.cves', { n: cves.length }) : t('tile.security.noCves')} · ${att.short}`,
+      tab: 'security' }));
 
-  // Fingerprint: a tile only when the key has a sensor
-  if (isBio(token)) {
-    const enrolled = (o.bioEnroll ?? o.userVerificationMgmtPreview ?? o.uv) === true;
-    tiles.push(tile({ cls: enrolled ? 'ok' : 'info', iconName: 'fingerprint', label: t('tile.bio'),
-      value: enrolled ? t('tile.bio.enrolled') : t('tile.bio.none'), sub: t('tile.passkeys.open'), tab: 'fingerprints' }));
-  } else {
-    notes.push(t('tile.bio.noSensorNote'));
+    // Fingerprint: a tile only when the key has a sensor
+    if (isBio(token)) {
+      const enrolled = (o.bioEnroll ?? o.userVerificationMgmtPreview ?? o.uv) === true;
+      tiles.push(tile({ cls: enrolled ? 'ok' : 'info', iconName: 'fingerprint', label: t('tile.bio'),
+        value: enrolled ? t('tile.bio.enrolled') : t('tile.bio.none'), sub: t('tile.passkeys.open'), tab: 'fingerprints' }));
+    } else {
+      notes.push(t('tile.bio.noSensorNote'));
+    }
   }
 
   $('tiles').innerHTML = tiles.join('') + (notes.length ? `<p class="tile-notes">${notes.map(n => `<span>${escHtml(n)}</span>`).join('')}</p>` : '');

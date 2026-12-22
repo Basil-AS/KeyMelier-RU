@@ -116,6 +116,7 @@ function formFactor(token) {
 // Stylised drawing of the key (vertical, connector at the bottom)
 function keyArt(token, size) {
   const ff = formFactor(token);
+  if (token.is_platform || ff.startsWith('platform-')) return platformArtSvg(ff, size);
   const usbC = ff.includes('usb-c');
   const lightning = ff.includes('lightning');
   const nano = ff.includes('nano');
@@ -183,6 +184,9 @@ function offlineToken(entry) {
 const OFFLINE_TABS = ['overview', 'history', 'security', 'details'];
 const CARD_TABS = { oath: 'oath', piv: 'piv', openpgp: 'openpgp', otp: 'otp' };
 function tabAllowed(token, tab) {
+  if (token.is_platform) {
+    return (token.offline ? OFFLINE_TABS : ['overview', 'passkeys', 'piv', 'history', 'security', 'details']).includes(tab);
+  }
   if (tab === 'fingerprints' && !isBio(token)) return false;
   if (CARD_TABS[tab]) return !token.offline && !!cardApps.get(token.id)?.[CARD_TABS[tab]];
   return !token.offline || OFFLINE_TABS.includes(tab);
@@ -273,12 +277,17 @@ function sidebarKeyNode(tok, historyEntry = null) {
     uiElement('span', {class: 'key-item-text'}, uiElement('span', {class: 'key-item-name'}, displayName(tok)),
       uiElement('span', {class: 'key-item-sub', title: subtitle}, subtitle)));
   if (!offline) {
-    const manage = canManage(tok) && (tok.options?.clientPin || tok.options?.uv);
-    const unlocked = manage && isUnlocked(tok.id);
-    row.append(uiElement('span', {class: `quick-lock${unlocked ? ' open' : ''}`,
-      [manage ? 'data-unlock' : 'data-read']: tok.id, role: 'button', tabindex: '0',
-      title: t(manage ? unlocked ? 'ql.lock' : 'ql.unlock' : 'probe.sidebar')},
-      iconNode(manage ? unlocked ? 'lockOpen' : 'lock' : 'refresh', 15)));
+    if (tok.is_platform) {
+      row.append(uiElement('span', {class: 'quick-lock', 'data-read': tok.id, role: 'button', tabindex: '0',
+        title: t('plat.refresh')}, iconNode('refresh', 15)));
+    } else {
+      const manage = canManage(tok) && (tok.options?.clientPin || tok.options?.uv);
+      const unlocked = manage && isUnlocked(tok.id);
+      row.append(uiElement('span', {class: `quick-lock${unlocked ? ' open' : ''}`,
+        [manage ? 'data-unlock' : 'data-read']: tok.id, role: 'button', tabindex: '0',
+        title: t(manage ? unlocked ? 'ql.lock' : 'ql.unlock' : 'probe.sidebar')},
+        iconNode(manage ? unlocked ? 'lockOpen' : 'lock' : 'refresh', 15)));
+    }
   }
   const status = tok.security_status || 'UNKNOWN';
   row.append(uiElement('span', {class: 'status-dot ' + status, title: t(`status.${status}`)}));
@@ -378,7 +387,7 @@ function renderKeyView(token) {
     accPill.textContent = t('acccheck.pill', { s: acc.text });
   }
 
-  $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline);
+  $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline || !!token.is_platform);
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('hidden', !tabAllowed(token, b.dataset.tab)));
   if (!tabAllowed(token, activeTab)) switchTab('overview');
   syncTabMore();
@@ -421,6 +430,19 @@ function securityChecks(token) {
   const o = token.options || {};
   const checks = [];
   const add = (level, key, vars = {}, tab = null, group = 'device') => checks.push({ level, text: t(key, vars), tab, group });
+  if (token.is_platform) {
+    const p = token.platform_info || {};
+    add(p.keyring_ready ? 'ok' : 'warn', p.keyring_ready ? 'plat.chk.keyringOk' : 'plat.chk.keyringOff', {}, 'security');
+    add(p.available ? 'ok' : 'warn', p.available ? 'plat.chk.authOk' : 'plat.chk.authOff', {}, 'security');
+    if (p.expired_certificates) add('warn', 'plat.chk.certExpired', { n: p.expired_certificates }, 'piv');
+    else if (p.expiring_certificates) add('info', 'plat.chk.certExpiring', { n: p.expiring_certificates }, 'piv');
+    const backup = personalMode() ? backupStatus(token) : null;
+    if (backup && backup.onlyHere.length) add('warn', 'chk.noBackup', { n: backup.onlyHere.length }, 'accounts', 'accounts');
+    else if (backup) add('ok', 'chk.backupOk', {}, null, 'accounts');
+    else if (personalMode()) add('info', 'acccheck.unreadLong', {}, null, 'accounts');
+    const order = { crit: 0, warn: 1, info: 2, ok: 3 };
+    return checks.sort((a, b) => order[a.level] - order[b.level]);
+  }
   const policyWarning = policySourceWarning(token);
 
   const revoked = ['REVOKED', 'ATTESTATION_KEY_COMPROMISE', 'USER_KEY_REMOTE_COMPROMISE', 'USER_KEY_PHYSICAL_COMPROMISE'];
@@ -465,6 +487,14 @@ function securityChecks(token) {
 // only by search), not at all, or not checked yet – so a limit is expected,
 // not a surprise.
 function keyCapabilities(token) {
+  if (token.is_platform) {
+    const p = token.platform_info || {};
+    return [
+      { area: 'passkeys', state: p.passkey_list_ok ? 'full' : 'partial', text: p.passkey_list_ok ? 'plat.cap.pkLive' : 'plat.cap.pkManual' },
+      { area: 'piv', state: p.certificates_readable ? 'full' : 'none', text: p.certificates_readable ? 'plat.cap.certFull' : 'plat.cap.certNone' },
+      { area: 'bio', state: p.biometrics ? 'full' : 'none', text: p.biometrics ? 'plat.cap.bioFull' : 'cap.bio.none' },
+    ];
+  }
   const o = token.options || {};
   const apps = cardApps.get(token.id);
   const card = app => (!apps || !Object.keys(apps).length ? 'unknown' : apps[app] ? 'full' : 'none');
@@ -576,6 +606,11 @@ function accountCheck(token) {
 // read right away while still unlocked. FIDO 2.0 keys: the passkey search.
 async function readKey(tok) {
   if (!tok || tok.offline || !tokens.has(tok.id)) return 'removed';
+  if (tok.is_platform) {
+    $('read-btn').disabled = true;
+    try { return await readContentsNow(tok); }
+    finally { $('read-btn').disabled = false; }
+  }
   if (!canManage(tok)) return readDialog(tok.id, 'probe');
   if (!tok.options?.clientPin && !tok.options?.uv) {
     showToast(t('read.needPin'), 'info');
@@ -787,7 +822,9 @@ function renderSettingsView() {
         <button type="button" class="btn btn-secondary" data-act="inv-export" ${historyKeys.size ? '' : 'disabled'}>${escHtml(t('inv.export'))}</button>
       </div>
     </section>
+    <section class="card" id="settings-platform-card"></section>
     ${syncCardHtml()}`;
+  renderSettingsPlatformCard();
 }
 
 // Everything known about keys and accounts as JSON or CSV (names only, no secrets)
@@ -809,6 +846,7 @@ function showSettingsView() {
   mainView = 'settings';
   render();
   loadSync();
+  loadPlatformDiagnostics();
 }
 
 
@@ -858,34 +896,40 @@ function renderSecurity(token) {
   });
 
   const att = token.attestation;
-  const sum = attestationSummary(att, token);
-  let html = sum.cls === 'running'
-    ? `<div class="loading"><span class="spinner"></span>${escHtml(sum.text)}</div>`
-    : `<div class="att-summary ${sum.cls}">${escHtml(sum.text)}</div>`;
-  const checks = (sum.cls === 'partial' && token.force_pin_change) || sum.skipped ? [] : (att?.checks || []);
-  if (checks.length) {
-    html += '<div class="att-checks">' + checks.map(c => {
-      const [ic, cls] = c.passed === true ? ['✓', 'pass'] : c.passed === false ? ['✕', 'fail'] : ['○', 'skip'];
-      return `<div class="att-check ${cls}">
-        <span class="att-check-icon">${ic}</span>
-        <div><div class="att-check-name">${escHtml(c.name)}</div>
-        <div class="att-check-detail">${escHtml(c.detail || '')}</div></div>
-      </div>`;
-    }).join('') + '</div>';
-  }
-  const wantsPin = ['needs_uv', 'pin_invalid'].includes(sum.reason) && (token.options || {}).clientPin;
-  if (!token.offline && sum.cls !== 'running') {
-    if (wantsPin) {
-      const uv = (token.options || {}).uv === true;
-      html += `<form class="att-pin-form" autocomplete="off">
-        <label class="field"><span>${escHtml(t('pin.form.current'))}</span>
-          <input type="password" class="att-pin" autocomplete="off" spellcheck="false"></label>
-        <div class="form-actions att-actions">
-          ${uv ? `<button type="button" class="btn btn-secondary" id="att-uv">${icon('fingerprint', 15)} ${escHtml(t('sec.att.withUv'))}</button>` : ''}
-          <button type="submit" class="btn btn-primary">${escHtml(t('sec.att.withPin'))}</button>
-        </div></form>`;
-    } else {
-      html += `<div class="form-actions att-actions"><button type="button" class="btn btn-secondary" id="att-rerun">${escHtml(t('sec.att.rerun'))}</button></div>`;
+  let html;
+  if (token.is_platform) {
+    const p = token.platform_info || {};
+    html = `<div class="att-summary ${p.keyring_ready && p.available ? 'pass' : 'partial'}">${escHtml(t(p.keyring_ready && p.available ? 'plat.sec.ok' : 'plat.sec.warn'))}</div>`;
+  } else {
+    const sum = attestationSummary(att, token);
+    html = sum.cls === 'running'
+      ? `<div class="loading"><span class="spinner"></span>${escHtml(sum.text)}</div>`
+      : `<div class="att-summary ${sum.cls}">${escHtml(sum.text)}</div>`;
+    const checks = (sum.cls === 'partial' && token.force_pin_change) || sum.skipped ? [] : (att?.checks || []);
+    if (checks.length) {
+      html += '<div class="att-checks">' + checks.map(c => {
+        const [ic, cls] = c.passed === true ? ['✓', 'pass'] : c.passed === false ? ['✕', 'fail'] : ['○', 'skip'];
+        return `<div class="att-check ${cls}">
+          <span class="att-check-icon">${ic}</span>
+          <div><div class="att-check-name">${escHtml(c.name)}</div>
+          <div class="att-check-detail">${escHtml(c.detail || '')}</div></div>
+        </div>`;
+      }).join('') + '</div>';
+    }
+    const wantsPin = ['needs_uv', 'pin_invalid'].includes(sum.reason) && (token.options || {}).clientPin;
+    if (!token.offline && sum.cls !== 'running') {
+      if (wantsPin) {
+        const uv = (token.options || {}).uv === true;
+        html += `<form class="att-pin-form" autocomplete="off">
+          <label class="field"><span>${escHtml(t('pin.form.current'))}</span>
+            <input type="password" class="att-pin" autocomplete="off" spellcheck="false"></label>
+          <div class="form-actions att-actions">
+            ${uv ? `<button type="button" class="btn btn-secondary" id="att-uv">${icon('fingerprint', 15)} ${escHtml(t('sec.att.withUv'))}</button>` : ''}
+            <button type="submit" class="btn btn-primary">${escHtml(t('sec.att.withPin'))}</button>
+          </div></form>`;
+      } else {
+        html += `<div class="form-actions att-actions"><button type="button" class="btn btn-secondary" id="att-rerun">${escHtml(t('sec.att.rerun'))}</button></div>`;
+      }
     }
   }
   $('sec-attestation').innerHTML = html;
@@ -904,15 +948,23 @@ function renderSecurity(token) {
     rerunWith({ pin });
   };
 
+  const pInfo = token.is_platform ? (token.platform_info || {}) : null;
   $('sec-mds').innerHTML = buildKv([
-    [t('sec.mds.description'), token.mds_description || t(
-      token.mds_state === 'not_found' ? 'sec.mds.notFound' :
-        token.mds_state === 'current' ? 'unknown' : 'sec.mds.unverified')],
-    [t('sec.mds.status'), token.mds_status || '—'],
-    [t('sec.mds.version'), token.mds_authenticator_version != null ? String(token.mds_authenticator_version) : '—'],
-    ...(typeof mdsInfo?.legal_header === 'string' ? [[t('mds.legalHeader'), mdsInfo.legal_header]] : []),
-    ...(typeof token.mds_legal_header === 'string' && token.mds_legal_header !== mdsInfo?.legal_header
-      ? [[t('mds.legalHeader'), token.mds_legal_header]] : []),
+    ...(pInfo ? [
+      [t('plat.diag.keyring'), pInfo.keyring_ready ? t('plat.diag.ready') : t('plat.diag.unavailable')],
+      [t('plat.diag.biometrics'), t(pInfo.biometrics ? 'det.yes' : 'det.no')],
+      [t('plat.diag.certs'), pInfo.certificates_readable ? String(pInfo.certificate_count ?? 0) : t('plat.diag.unavailable')],
+      [t('plat.diag.readers'), String(pInfo.smartcard_readers ?? 0)],
+    ] : [
+      [t('sec.mds.description'), token.mds_description || t(
+        token.mds_state === 'not_found' ? 'sec.mds.notFound' :
+          token.mds_state === 'current' ? 'unknown' : 'sec.mds.unverified')],
+      [t('sec.mds.status'), token.mds_status || '—'],
+      [t('sec.mds.version'), token.mds_authenticator_version != null ? String(token.mds_authenticator_version) : '—'],
+      ...(typeof mdsInfo?.legal_header === 'string' ? [[t('mds.legalHeader'), mdsInfo.legal_header]] : []),
+      ...(typeof token.mds_legal_header === 'string' && token.mds_legal_header !== mdsInfo?.legal_header
+        ? [[t('mds.legalHeader'), token.mds_legal_header]] : []),
+    ]),
   ]);
 }
 
@@ -1051,7 +1103,7 @@ function switchTab(tab) {
   if (tab === 'otp' && token) loadOtp(token);
   if (tab === 'settings' && token) loadInterfaces(token);
   if (tab !== 'oath') stopOathTimer();
-  if (tab === 'security') { if (token) loadFunctionTest(token); else renderFunctionTest(); }
+  if (tab === 'security') { if (token && !token.is_platform) loadFunctionTest(token); else renderFunctionTest(); }
 }
 
 // ── Data freshness ──────────────────────────────────────────────────────────
@@ -1643,7 +1695,13 @@ function init() {
     const lockBtn = ev.target.closest('[data-unlock]');
     if (lockBtn) { ev.stopPropagation(); quickLockToggle(lockBtn.dataset.unlock); return; }
     const readBtn = ev.target.closest('[data-read]');
-    if (readBtn) { ev.stopPropagation(); openProbe(readBtn.dataset.read); return; }
+    if (readBtn) {
+      ev.stopPropagation();
+      const target = tokens.get(readBtn.dataset.read);
+      if (target?.is_platform) readContentsNow(target);
+      else openProbe(readBtn.dataset.read);
+      return;
+    }
     const item = ev.target.closest('.key-item');
     if (item) selectToken(item.dataset.id);
   });
@@ -1654,7 +1712,9 @@ function init() {
     if (!el || el !== ev.target) return;
     ev.preventDefault();
     ev.stopPropagation();
-    if (el.dataset.unlock) quickLockToggle(el.dataset.unlock); else openProbe(el.dataset.read);
+    if (el.dataset.unlock) quickLockToggle(el.dataset.unlock);
+    else if (tokens.get(el.dataset.read)?.is_platform) readContentsNow(tokens.get(el.dataset.read));
+    else openProbe(el.dataset.read);
   });
   $('nav-backup').addEventListener('click', showBackupView);
   $('nav-backup-icon').innerHTML = icon('shield', 18);
@@ -1721,6 +1781,20 @@ function init() {
       }
       return;
     }
+    if (el.id === 'show-platform-store') {
+      el.disabled = true;
+      try {
+        appSettings = await call('set_settings', { values: { show_platform_store: el.checked } });
+        await loadTokens();
+        await loadHistory();
+        await loadPlatformDiagnostics();
+      } catch (e) {
+        showToast(errorMessage(e), 'error');
+      } finally {
+        renderPanel();
+      }
+      return;
+    }
     if (el.id === 'rp-open-only') { replaceOpenOnly = el.checked; return renderPanel(); }
     if (el.id === 'history-enabled') {
       appSettings = await call('set_settings', { values: { history_enabled: el.checked } }).catch(() => appSettings);
@@ -1769,6 +1843,8 @@ function init() {
     const filter = ev.target.closest('[data-acc-filter]');
     if (filter) { accLevel = filter.dataset.accFilter || ''; return showAccountsView(); }
     const b = ev.target.closest('[data-act]');
+    if (b?.dataset.act === 'plat-diag-refresh') return loadPlatformDiagnostics();
+    if (b?.dataset.act === 'plat-diag-open') return selectToken(b.dataset.platId);
     if (b?.dataset.act === 'open-settings') return showSettingsView();
     if (b?.dataset.act === 'open-replace') return showReplaceView(b.dataset.kid);
     if (b?.dataset.act === 'rp-cancel-ask' || b?.dataset.act === 'rp-cancel-no') {

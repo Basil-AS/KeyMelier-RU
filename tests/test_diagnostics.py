@@ -138,8 +138,8 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_only_the_listed_fields(self):
         report = self.service([]).diagnostics()
-        self.assertEqual(set(report), {"format", "created", "app", "system", "settings", "keys", "sync", "data",
-                                       "recent_errors", "ui_script_errors"})
+        self.assertEqual(set(report), {"format", "created", "app", "system", "settings", "keys", "platform_store",
+                                       "sync", "data", "recent_errors", "ui_script_errors"})
         self.assertEqual(set(report["sync"]), {"configured", "active", "problem"})
         self.assertEqual(set(report["settings"]),
                          {"language", "history_enabled", "remember_sites", "stateless", "onboarding_done"})

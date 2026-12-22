@@ -16,7 +16,7 @@ from pathlib import Path
 
 from keymelier_core.operations import PendingOperations
 from keymelier_core.storage import atomic_write, retry_sharing, secret_delete, secret_get, secret_set, set_aside, stateless
-from keymelier_core import build_info, diagnostics
+from keymelier_core import build_info, diagnostics, platform_store
 from keymelier_core import sync as sync_mod
 
 from keymelier_core import auth
@@ -120,6 +120,8 @@ class KeyService:
         self._app_update = None
         self._app_update_lock = threading.RLock()
         self._update_generation = 0
+        self._platform_state = None
+        self._platform_lock = threading.RLock()
         self._exporter = exporter
         self._mds3 = mds3_client
         self._session_settings = {}
@@ -203,7 +205,254 @@ class KeyService:
     # ── Queries ──────────────────────────────────────────────────────────────
 
     def tokens(self) -> dict:
-        return {"tokens": [self._record_dict(r) for r in self._scanner.get_all()]}
+        items = [self._record_dict(r) for r in self._scanner.get_all()]
+        with self._platform_lock:
+            if self._platform_state is not None:
+                items.append(self._platform_dict(self._platform_state))
+        return {"tokens": items}
+
+    # ── OS Platform Store (Windows Hello / macOS Keychain / Linux) ───────────
+
+    def _platform_enabled(self) -> bool:
+        val = self._stored_settings().get("show_platform_store")
+        return val if isinstance(val, bool) else (sys.platform in ("darwin", "win32"))
+
+    def _is_platform_token(self, token_id: str) -> bool:
+        lock = getattr(self, "_platform_lock", None)
+        if lock is None:
+            state = getattr(self, "_platform_state", None)
+            return state is not None and state["record"].id == token_id
+        with lock:
+            return self._platform_state is not None and self._platform_state["record"].id == token_id
+
+    def _platform_dict(self, state: dict) -> dict:
+        d = dataclasses.asdict(state["record"])
+        d["mds_state"] = "current"
+        d["history_id"] = key_id(state["record"])
+        d["is_platform"] = True
+        d["platform_info"] = dict(state["info"])
+        return d
+
+    def _platform_manual_sites(self, record) -> list[dict]:
+        entry = self.history.get(key_id(record))
+        if not entry:
+            return []
+        return [s for s in (entry.get("sites") or []) if s.get("source") == "import"]
+
+    def _sync_platform_history(self, record, snapshot: dict, rps: list[dict]) -> None:
+        self.history.update_snapshot(record)
+        if not self._remember_contents():
+            return
+        sites = []
+        for rp in rps:
+            manual_users = [c for c in rp["credentials"] if c.get("manual")]
+            live_users = [c for c in rp["credentials"] if not c.get("manual")]
+            source = "import" if (manual_users and not live_users) else "list"
+            sites.append({
+                "rp_id": rp["rp_id"],
+                "name": rp["rp_name"],
+                "count": max(1, len(rp["credentials"])),
+                "source": source,
+                "users": [{"name": c.get("user_name", ""), "display": c.get("display_name", "")}
+                          for c in rp["credentials"]],
+            })
+        if sites or snapshot["info"]["passkey_list_ok"]:
+            summary = self.history.set_sites(record, sites)
+            # Preserve per-site source flags ('import' vs 'list') in history
+            entry = self.history.get(key_id(record))
+            if entry:
+                src_map = {s["rp_id"]: s["source"] for s in sites}
+                changed = False
+                for s in entry.get("sites") or []:
+                    want = src_map.get(s.get("rp_id"))
+                    if want and s.get("source") != want:
+                        s["source"] = want
+                        changed = True
+                if changed:
+                    with self.history._lock:
+                        stored = self.history._entries.get(key_id(record))
+                        if stored:
+                            for s in stored.get("sites") or []:
+                                want = src_map.get(s.get("rp_id"))
+                                if want:
+                                    s["source"] = want
+                            self.history._save()
+                            summary = self.history._summary(stored)
+            self.emit("history_updated", summary)
+        certs = snapshot.get("certificates") or []
+        if certs or snapshot["info"]["certificates_readable"]:
+            self._remember_inventory(record, "piv", [
+                {"slot": c["slot"], "label": f'{c["slot"]}: {c.get("subject") or "?"}'}
+                for c in certs
+            ])
+
+    def _init_platform_store(self) -> None:
+        if not self._platform_enabled():
+            return
+        try:
+            self._refresh_platform_store()
+        except Exception as e:
+            logger.warning("Platform store init failed (%s)", type(e).__name__)
+
+    def _refresh_platform_store(self) -> dict:
+        snapshot = platform_store.inspect_platform()
+        record = platform_store.build_record(snapshot)
+        manual_sites = self._platform_manual_sites(record)
+        rps = platform_store.merge_rps(snapshot["credentials"], manual_sites)
+        state = {
+            "record": record,
+            "info": snapshot["info"],
+            "credentials": snapshot["credentials"],
+            "rps": rps,
+            "certificates": snapshot["certificates"],
+        }
+        with self._platform_lock:
+            was_present = self._platform_state is not None
+            self._platform_state = state
+            payload = self._platform_dict(state)
+        self._sync_platform_history(record, snapshot, rps)
+        self.emit("token_updated" if was_present else "token_connected", payload)
+        return payload
+
+    def _disable_platform_store(self) -> None:
+        with self._platform_lock:
+            old = self._platform_state
+            self._platform_state = None
+        if old is not None:
+            rec = old["record"]
+            self.emit("token_disconnected", {"id": rec.id, "product_name": rec.product_name})
+
+    def _platform_diagnostics(self) -> dict:
+        with self._platform_lock:
+            state = self._platform_state
+        info = state["info"] if state is not None else {}
+        return {"enabled": self._platform_enabled(), **info}
+
+    def platform_status(self) -> dict:
+        snapshot = platform_store.inspect_platform()
+        enabled = self._platform_enabled()
+        with self._platform_lock:
+            if enabled and self._platform_state is not None:
+                record = platform_store.build_record(snapshot)
+                manual_sites = self._platform_manual_sites(record)
+                rps = platform_store.merge_rps(snapshot["credentials"], manual_sites)
+                self._platform_state = {
+                    "record": record,
+                    "info": snapshot["info"],
+                    "credentials": snapshot["credentials"],
+                    "rps": rps,
+                    "certificates": snapshot["certificates"],
+                }
+        return {
+            "enabled": enabled,
+            "token_id": snapshot["meta"]["token_id"],
+            "product_name": snapshot["meta"]["product_name"],
+            "info": snapshot["info"],
+        }
+
+    def _platform_state_or_refresh(self) -> dict:
+        with self._platform_lock:
+            state = self._platform_state
+        if state is None:
+            self._refresh_platform_store()
+            with self._platform_lock:
+                state = self._platform_state
+        return state
+
+    def _update_platform_manual_sites(self, mutate) -> dict:
+        if not self._remember_contents():
+            raise PinError("Remembering key contents is turned off.", "not_allowed", status=409)
+        state = self._platform_state_or_refresh()
+        record = state["record"]
+        manual = [dict(s, users=[dict(u) for u in (s.get("users") or [])]) for s in self._platform_manual_sites(record)]
+        mutate(manual)
+        rps = platform_store.merge_rps(state["credentials"], manual)
+        with self._platform_lock:
+            if self._platform_state is not None:
+                self._platform_state["rps"] = rps
+            cur = self._platform_state
+        self._sync_platform_history(record, {"info": cur["info"], "certificates": cur["certificates"]}, rps)
+        return self.passkeys(record.id)
+
+    def platform_passkey_add(self, rp_id: str, user_name: str = "", display_name: str = "", rp_name: str = "") -> dict:
+        norm = platform_store.normalize_rp_id(rp_id)
+        if not norm:
+            raise PinError("Enter a valid domain name (e.g. github.com).", "invalid_input")
+        user_clean = str(user_name or "").strip()[:200]
+        disp_clean = str(display_name or "").strip()[:200]
+        name_clean = str(rp_name or "").strip()[:120]
+
+        def add_one(manual: list[dict]) -> None:
+            existing = next((s for s in manual if platform_store.normalize_rp_id(s.get("rp_id", "")) == norm), None)
+            if existing is None:
+                manual.append({
+                    "rp_id": norm, "name": name_clean or norm, "count": 1, "source": "import",
+                    "users": [{"name": user_clean, "display": disp_clean}],
+                })
+            else:
+                if name_clean and existing.get("name") == norm:
+                    existing["name"] = name_clean
+                users = existing.setdefault("users", [])
+                if not any((u.get("name") or "").lower() == user_clean.lower() for u in users):
+                    users.append({"name": user_clean, "display": disp_clean})
+                existing["count"] = max(1, len(users))
+
+        return self._update_platform_manual_sites(add_one)
+
+    def platform_passkey_remove(self, rp_id: str, user_name: str = "") -> dict:
+        norm = platform_store.normalize_rp_id(rp_id)
+        if not norm:
+            raise PinError("Invalid domain.", "invalid_input")
+        target_user = str(user_name or "").strip().lower()
+
+        def remove_one(manual: list[dict]) -> None:
+            for idx, s in enumerate(list(manual)):
+                if platform_store.normalize_rp_id(s.get("rp_id", "")) != norm:
+                    continue
+                users = [u for u in (s.get("users") or []) if (u.get("name") or "").strip().lower() != target_user]
+                if users:
+                    s["users"] = users
+                    s["count"] = len(users)
+                else:
+                    manual.pop(idx)
+                break
+
+        return self._update_platform_manual_sites(remove_one)
+
+    def platform_passkey_import(self, text: str) -> dict:
+        try:
+            parsed = platform_store.parse_passkey_import(text)
+        except (ValueError, TypeError):
+            raise PinError("The file could not be read as a passkey CSV or JSON export.", "invalid_input") from None
+        imported_accounts = 0
+
+        def merge_all(manual: list[dict]) -> None:
+            nonlocal imported_accounts
+            by_rp = {platform_store.normalize_rp_id(s.get("rp_id", "")): s for s in manual}
+            for item in parsed:
+                rp = item["rp_id"]
+                existing = by_rp.get(rp)
+                if existing is None:
+                    entry = {
+                        "rp_id": rp, "name": item["name"], "count": len(item["users"]), "source": "import",
+                        "users": [dict(u) for u in item["users"]],
+                    }
+                    manual.append(entry)
+                    by_rp[rp] = entry
+                    imported_accounts += len(item["users"])
+                else:
+                    users = existing.setdefault("users", [])
+                    known = {(u.get("name") or "").strip().lower() for u in users}
+                    for u in item["users"]:
+                        key = (u.get("name") or "").strip().lower()
+                        if key not in known:
+                            users.append(dict(u))
+                            known.add(key)
+                            imported_accounts += 1
+                    existing["count"] = max(1, len(users))
+
+        passkeys_data = self._update_platform_manual_sites(merge_all)
+        return {"imported_sites": len(parsed), "imported_accounts": imported_accounts, "passkeys": passkeys_data}
 
     UPDATE_INTERVAL = 6 * 3600  # seconds between update checks
     RETRY_INTERVAL = 15 * 60    # while metadata lacks current revocation evidence
@@ -305,7 +554,8 @@ class KeyService:
         return diagnostics.build(
             settings=self.get_settings(), data_status=self.data_status(), sync_status=self.sync_status(),
             connected=len(self._scanner.get_all()), in_history=len(self.history.list()),
-            keyring=backend, gui=self.gui_backend(), errors=self.error_log)
+            keyring=backend, gui=self.gui_backend(), errors=self.error_log,
+            platform_store=self._platform_diagnostics())
 
     def _link_allowed(self, url: str) -> bool:
         """A reference of a signed company advisory source (ENTERPRISE.md) – exact URL only."""
@@ -411,6 +661,7 @@ class KeyService:
         return {"history_enabled": not stateless(), "remember_sites": not stateless(), "personal_mode": True,
                 **settings,
                 "theme": settings.get("theme") if settings.get("theme") in ("light", "dark") else "system",
+                "show_platform_store": self._platform_enabled(),
                 "include_rc_updates": settings.get("include_rc_updates") is True,
                 "update_managed": managed,
                 "stateless": stateless(), "system_languages": system_languages(),
@@ -425,6 +676,7 @@ class KeyService:
     def _set_settings(self, values: dict) -> dict:
         settings = self._stored_settings()
         old_rc = settings.get("include_rc_updates") is True
+        old_platform = self._platform_enabled()
         for key, value in (values or {}).items():
             if key == "lang":
                 if value:
@@ -438,6 +690,10 @@ class KeyService:
                     settings["theme"] = value
                 else:
                     settings.pop("theme", None)
+            elif key == "show_platform_store":
+                if not isinstance(value, bool):
+                    raise PinError("Expected a boolean", "invalid_input")
+                settings["show_platform_store"] = value
             elif key == "history_enabled":
                 if not isinstance(value, bool):
                     raise PinError("Expected a boolean", "invalid_input")
@@ -468,6 +724,15 @@ class KeyService:
                 if not settings["remember_sites"]:
                     self.history.clear_sites()
         self._write_settings(settings)
+        new_platform = self._platform_enabled()
+        if new_platform != old_platform:
+            if new_platform:
+                try:
+                    self._refresh_platform_store()
+                except Exception as e:
+                    logger.warning("Platform store enable failed (%s)", type(e).__name__)
+            else:
+                self._disable_platform_store()
         if old_rc != (settings.get("include_rc_updates") is True):
             self._update_generation += 1
             self._app_update = None
@@ -632,6 +897,16 @@ class KeyService:
         """After an unlock: read what is on the key in one go (passkeys, and
         authenticator/OpenPGP/PIV where present) so the history and the
         account overview are current. Best effort – each part may fail."""
+        if self._is_platform_token(token_id):
+            self._refresh_platform_store()
+            with self._platform_lock:
+                state = self._platform_state
+            return {
+                "sites": len(state["rps"]) if state else 0,
+                "oath": None, "openpgp": None,
+                "piv": len(state["certificates"]) if state else 0,
+                "failed": [], "locked": [], "removed": False,
+            }
         result = {"sites": None, "oath": None, "openpgp": None, "piv": None,
                   "failed": [], "locked": [], "removed": False}
         try:
@@ -755,6 +1030,18 @@ class KeyService:
         return summary
 
     def passkeys(self, token_id: str) -> dict:
+        if self._is_platform_token(token_id):
+            with self._platform_lock:
+                state = self._platform_state
+            rps = state["rps"] if state else []
+            info = state["info"] if state else {}
+            existing = sum(len(rp["credentials"]) for rp in rps)
+            return {
+                "supported": True, "pin_set": True, "unlocked": True, "uv_unlock": False, "rename": False,
+                "platform": True, "enumeration_supported": bool(info.get("passkey_list_ok")),
+                "authenticator": info.get("authenticator"), "can_manage_inventory": self._remember_contents(),
+                "existing": existing, "remaining": None, "rps": rps,
+            }
         with self._scanner.session(token_id, refresh=False) as (_record, ctap2):
             return self._passkeys(token_id, ctap2)
 
@@ -922,6 +1209,8 @@ class KeyService:
 
     def card_apps(self, token_id: str) -> dict:
         """Which non-FIDO applications (OATH, PIV, OpenPGP) the key offers."""
+        if self._is_platform_token(token_id):
+            return {"reader": False, "apps": {"oath": False, "openpgp": False, "piv": True, "otp": False}}
         record = self._scanner.get(token_id)
         usb = _yubikey_usb_interfaces(record) if _is_yubikey(record) else None
         if usb is not None and "CCID" not in usb:
@@ -1069,6 +1358,17 @@ class KeyService:
     # ── PIV ──────────────────────────────────────────────────────────────────
 
     def piv(self, token_id: str) -> dict:
+        if self._is_platform_token(token_id):
+            with self._platform_lock:
+                state = self._platform_state
+            info = state["info"] if state else {}
+            certs = state["certificates"] if state else []
+            return {
+                "platform": True,
+                "authenticator": info.get("authenticator"),
+                "certificates_readable": bool(info.get("certificates_readable")),
+                "certificates": [{k: v for k, v in c.items() if k != "pem"} for c in certs],
+            }
         record, reader = self._card(token_id)
         data = self._cards.read(reader, piv_app.info)
         self._remember_inventory(record, "piv", [
@@ -1113,6 +1413,14 @@ class KeyService:
         return self.piv(token_id)
 
     def piv_export(self, token_id: str, slot: str) -> dict:
+        if self._is_platform_token(token_id):
+            with self._platform_lock:
+                state = self._platform_state
+            certs = state["certificates"] if state else []
+            match = next((c for c in certs if c["slot"] == slot), None)
+            if not match:
+                raise CardError("Certificate not found.", "not_found", status=404)
+            return {"pem": match["pem"]}
         return {"pem": self._piv_do(token_id, piv_app.export_certificate, slot)}
 
     def piv_delete(self, token_id: str, slot: str, pin: str | None = None,

@@ -54,6 +54,8 @@ class TokenRecord:
     attestation: Optional[dict] = None  # serialised AttestationResult
     algorithms: list = field(default_factory=list)  # COSE algorithm IDs from getInfo
     serial_source: Optional[str] = None
+    is_platform: bool = False
+    platform_info: Optional[dict] = None
 
 
 from keymelier_core.firmware import decode_firmware as _decode_firmware

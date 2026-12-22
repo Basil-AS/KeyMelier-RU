@@ -32,6 +32,7 @@ KEYRINGS = {"keyring.backends.macOS", "keyring.backends.Windows", "keyring.backe
             "keyring.backends.fail"}
 SOURCES = {"downloaded", "bundled", "none"}
 POLICY_STATES = {"ok", "invalid", "unreachable", "pending"}
+PLATFORM_AUTHS = {"windows_hello", "macos_keychain", "linux_secret_service", "none"}
 
 
 def code(value) -> str | None:
@@ -98,11 +99,13 @@ def _distribution() -> str | None:
 
 
 def build(*, settings: dict, data_status: dict, sync_status: dict, connected: int, in_history: int,
-          keyring: str | None, gui: str | None, errors: ErrorLog | None) -> dict:
+          keyring: str | None, gui: str | None, errors: ErrorLog | None,
+          platform_store: dict | None = None) -> dict:
     """The report. Each line picks one value and filters it; add fields only here."""
     adv = data_status.get("advisories") or {}
     mds = data_status.get("mds") or {}
     build_state = settings.get("build") or {}
+    ps = platform_store if isinstance(platform_store, dict) else {}
     policy_states: dict[str, int] = {}
     for source in adv.get("policy") or []:
         state = enum(source.get("status") if isinstance(source, dict) else None, POLICY_STATES) or "other"
@@ -135,6 +138,18 @@ def build(*, settings: dict, data_status: dict, sync_status: dict, connected: in
             "onboarding_done": flag(settings.get("onboarding_done")),
         },
         "keys": {"connected": count(connected), "in_history": count(in_history)},
+        "platform_store": {
+            "enabled": flag(ps.get("enabled")),
+            "authenticator": enum(ps.get("authenticator"), PLATFORM_AUTHS),
+            "available": flag(ps.get("available")),
+            "biometrics": flag(ps.get("biometrics")),
+            "passkey_list_api": flag(ps.get("passkey_list_api")),
+            "webauthn_api_version": count(ps.get("webauthn_api_version")),
+            "keyring_ready": flag(ps.get("keyring_ready")),
+            "certificates_readable": flag(ps.get("certificates_readable")),
+            "certificate_count": count(ps.get("certificate_count")),
+            "smartcard_readers": count(ps.get("smartcard_readers")),
+        },
         "sync": {
             "configured": flag(sync_status.get("configured")),
             "active": flag(sync_status.get("active")),
