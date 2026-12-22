@@ -28,6 +28,12 @@ if os.environ.get("KEYMELIER_STATELESS") == "1":
 ROOT_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 sys.path.insert(0, str(ROOT_DIR))
 
+# The native middleware probe runs before importing the GUI or taking its lock.
+if __name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "--vendor-token-probe":
+    from keymelier_core.vendor_tokens import worker
+    worker(sys.argv[2], sys.argv[3])
+    raise SystemExit(0)
+
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_API", "pyside6")   # pywebview's Qt backend (bundled in the AppImage)
 
@@ -309,6 +315,7 @@ class Api:
             return
         # Fixed hosts, or exactly a link from a signed company advisory source
         if parsed.scheme == "https" and (parsed.hostname in ALLOWED_LINK_HOSTS
+                                         or parsed.geturl() == "https://bdu.fstec.ru/vul"
                                          or self._service._link_allowed(str(url))):
             if sys.platform.startswith("linux"):
                 open_with_system(parsed.geturl())   # host browser, without the AppImage's libraries

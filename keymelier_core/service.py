@@ -328,6 +328,12 @@ class KeyService:
         info = state["info"] if state is not None else {}
         return {"enabled": self._platform_enabled(), **info}
 
+    def vendor_token_inventory(self) -> dict:
+        from keymelier_core.vendor_tokens import inventory
+        if stateless():
+            raise PinError("Middleware probing is unavailable in stateless mode.", "disabled")
+        return inventory()
+
     def platform_status(self) -> dict:
         snapshot = platform_store.inspect_platform()
         enabled = self._platform_enabled()

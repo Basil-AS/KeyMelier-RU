@@ -1,0 +1,903 @@
+{
+  "checked": "2026-12-22",
+  "scope": "Public vendor release-history entries; incomplete historical archive, not evidence of compatibility.",
+  "rutoken": [
+    {
+      "product": "Панель управления Рутокен для Android",
+      "source": "https://www.rutoken.ru/support/release/android.html",
+      "releases": [
+        {
+          "version": "2.4.1",
+          "date": "2026-08-05"
+        },
+        {
+          "version": "2.4.0",
+          "date": "2026-03-13"
+        },
+        {
+          "version": "2.3.0",
+          "date": "2025-06-04"
+        },
+        {
+          "version": "2.2.0",
+          "date": "2024-11-11"
+        },
+        {
+          "version": "2.1.0",
+          "date": "2024-01-29"
+        },
+        {
+          "version": "2.0.0",
+          "date": "2023-11-01"
+        },
+        {
+          "version": "1.11.2",
+          "date": "2023-07-03"
+        },
+        {
+          "version": "1.11.1",
+          "date": "2023-06-27"
+        },
+        {
+          "version": "1.10.0",
+          "date": "2023-05-05"
+        },
+        {
+          "version": "1.8.3",
+          "date": "2022-06-20"
+        },
+        {
+          "version": "1.8.2",
+          "date": "2022-04-28"
+        },
+        {
+          "version": "1.6.1",
+          "date": "2021-10-26"
+        },
+        {
+          "version": "1.6.0",
+          "date": "2021-05-27"
+        },
+        {
+          "version": "1.5.0",
+          "date": "2020-12-14"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен База",
+      "source": "https://www.rutoken.ru/support/release/base.html",
+      "releases": [
+        {
+          "version": "1.2.7",
+          "date": "2026-07-20"
+        },
+        {
+          "version": "1.2.6",
+          "date": "2026-05-21"
+        }
+      ]
+    },
+    {
+      "product": "Генератор запросов сертификатов",
+      "source": "https://www.rutoken.ru/support/release/certgen.html",
+      "releases": [
+        {
+          "version": "2.5.2",
+          "date": "2025-05-13"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен Коннект",
+      "source": "https://www.rutoken.ru/support/release/connect.html",
+      "releases": [
+        {
+          "version": "6.2.4",
+          "date": "2026-09-17"
+        },
+        {
+          "version": "6.2.2",
+          "date": "2026-03-17"
+        },
+        {
+          "version": "6.2.0",
+          "date": "2026-01-20"
+        },
+        {
+          "version": "6.1.1",
+          "date": "2025-02-03"
+        },
+        {
+          "version": "6.1.0",
+          "date": "2024-12-20"
+        },
+        {
+          "version": "5.1.0",
+          "date": "2024-02-01"
+        },
+        {
+          "version": "5.0.2",
+          "date": "2023-04-07"
+        },
+        {
+          "version": "4.4.0",
+          "date": "2022-07-27"
+        },
+        {
+          "version": "4.3.4",
+          "date": "2022-03-15"
+        },
+        {
+          "version": "4.3.2",
+          "date": "2021-07-26"
+        },
+        {
+          "version": "4.3.0",
+          "date": "2021-02-12"
+        }
+      ]
+    },
+    {
+      "product": "Центр управления Рутокен",
+      "source": "https://www.rutoken.ru/support/release/control-center.html",
+      "releases": [
+        {
+          "version": "1.2.0",
+          "date": "2026-11-23"
+        },
+        {
+          "version": "1.1.1",
+          "date": "2026-09-28"
+        },
+        {
+          "version": "1.1.0",
+          "date": "2026-03-28"
+        },
+        {
+          "version": "1.0.2",
+          "date": "2026-01-22"
+        },
+        {
+          "version": "1.0.1",
+          "date": "2025-07-10"
+        },
+        {
+          "version": "0.2.0",
+          "date": "2023-10-05"
+        }
+      ]
+    },
+    {
+      "product": "Драйверы Рутокен для Windows",
+      "source": "https://www.rutoken.ru/support/release/drivers.html",
+      "releases": [
+        {
+          "version": "5.4.0.0",
+          "date": "2026-11-23"
+        },
+        {
+          "version": "5.3.0.0",
+          "date": "2026-09-28"
+        },
+        {
+          "version": "5.2.1.0",
+          "date": "2026-08-19"
+        },
+        {
+          "version": "5.2.0.0",
+          "date": "2026-07-29"
+        },
+        {
+          "version": "5.1.1.0",
+          "date": "2026-05-19"
+        },
+        {
+          "version": "5.1.0.0",
+          "date": "2026-05-07"
+        },
+        {
+          "version": "5.0.1.0",
+          "date": "2026-01-23"
+        },
+        {
+          "version": "5.0.0.0",
+          "date": "2025-10-08"
+        },
+        {
+          "version": "4.21.0.0",
+          "date": "2024-12-24"
+        },
+        {
+          "version": "4.20.0.0",
+          "date": "2024-09-04"
+        },
+        {
+          "version": "4.19.0.0",
+          "date": "2024-05-20"
+        },
+        {
+          "version": "4.18.5.0",
+          "date": "2024-04-04"
+        },
+        {
+          "version": "4.18.0.0",
+          "date": "2023-12-08"
+        },
+        {
+          "version": "4.17.0.0",
+          "date": "2023-10-24"
+        },
+        {
+          "version": "4.16.0.0",
+          "date": "2023-05-22"
+        },
+        {
+          "version": "4.15.0.0",
+          "date": "2023-03-07"
+        },
+        {
+          "version": "4.14.0.0",
+          "date": "2022-12-26"
+        },
+        {
+          "version": "4.13.0.0",
+          "date": "2022-10-07"
+        },
+        {
+          "version": "4.12.0.0",
+          "date": "2022-06-08"
+        },
+        {
+          "version": "4.11.0.0",
+          "date": "2022-05-05"
+        },
+        {
+          "version": "4.9.1.0",
+          "date": "2021-09-09"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен KeyBox",
+      "source": "https://www.rutoken.ru/support/release/keybox.html",
+      "releases": [
+        {
+          "version": "7.3",
+          "date": "2026-07-22"
+        },
+        {
+          "version": "7.2",
+          "date": "2025-12-09"
+        },
+        {
+          "version": "7.1",
+          "date": "2025-06-27"
+        },
+        {
+          "version": "6.6",
+          "date": "2022-11-10"
+        },
+        {
+          "version": "6.5",
+          "date": "2021-10-25"
+        },
+        {
+          "version": "6.3",
+          "date": "2020-11-02"
+        },
+        {
+          "version": "6.2",
+          "date": "2020-07-07"
+        },
+        {
+          "version": "6.0",
+          "date": "2020-02-16"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен Логон для Linux",
+      "source": "https://www.rutoken.ru/support/release/logon-for-linux.html",
+      "releases": [
+        {
+          "version": "1.1.0",
+          "date": "2026-11-24"
+        },
+        {
+          "version": "1.0.5",
+          "date": "2026-03-27"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2025-11-05"
+        }
+      ]
+    },
+    {
+      "product": "Драйверы Рутокен S для macOS",
+      "source": "https://www.rutoken.ru/support/release/mac.html",
+      "releases": [
+        {
+          "version": "1.0.9",
+          "date": "2023-01-19"
+        },
+        {
+          "version": "1.0.7",
+          "date": "2021-02-09"
+        },
+        {
+          "version": "1.0.6",
+          "date": "2020-03-10"
+        },
+        {
+          "version": "1.0.5",
+          "date": "2019-01-26"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен для macOS",
+      "source": "https://www.rutoken.ru/support/release/macos.html",
+      "releases": [
+        {
+          "version": "1.3.0",
+          "date": "2026-10-26"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2024-06-28"
+        },
+        {
+          "version": "1.1.0",
+          "date": "2022-08-24"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2019-11-14"
+        }
+      ]
+    },
+    {
+      "product": "Утилита администрирования MFA Manager",
+      "source": "https://www.rutoken.ru/support/release/mfa.html",
+      "releases": [
+        {
+          "version": "0.2",
+          "date": "2025-10-03"
+        },
+        {
+          "version": "0.1",
+          "date": "2024-08-30"
+        }
+      ]
+    },
+    {
+      "product": "Драйверы Рутокен S для *nix",
+      "source": "https://www.rutoken.ru/support/release/nix.html",
+      "releases": [
+        {
+          "version": "1.0.7",
+          "date": "2022-02-09"
+        },
+        {
+          "version": "1.0.4",
+          "date": "2020-02-04"
+        }
+      ]
+    },
+    {
+      "product": "Модули интеграции для OpenSSL 1.x",
+      "source": "https://www.rutoken.ru/support/release/openssl-1.html",
+      "releases": [
+        {
+          "version": "1.6.2",
+          "date": "2025-04-07"
+        },
+        {
+          "version": "1.6.1",
+          "date": "2024-11-25"
+        },
+        {
+          "version": "1.6.0",
+          "date": "2024-08-23"
+        },
+        {
+          "version": "1.5.0",
+          "date": "2022-09-15"
+        },
+        {
+          "version": "1.4.2",
+          "date": "2021-08-24"
+        },
+        {
+          "version": "1.4.1",
+          "date": "2021-07-23"
+        },
+        {
+          "version": "1.4.0",
+          "date": "2021-05-31"
+        }
+      ]
+    },
+    {
+      "product": "Модули интеграции для OpenSSL 3.x",
+      "source": "https://www.rutoken.ru/support/release/openssl-3.html",
+      "releases": [
+        {
+          "version": "3.3.6",
+          "date": "2025-10-20"
+        },
+        {
+          "version": "3.3.4",
+          "date": "2025-08-25"
+        },
+        {
+          "version": "3.3.3",
+          "date": "2025-07-11"
+        },
+        {
+          "version": "3.3.2",
+          "date": "2025-04-07"
+        },
+        {
+          "version": "3.3.1",
+          "date": "2024-11-25"
+        },
+        {
+          "version": "3.3.0",
+          "date": "2024-08-23"
+        },
+        {
+          "version": "3.1.1",
+          "date": "2022-08-15"
+        },
+        {
+          "version": "3.0.1",
+          "date": "2022-03-16"
+        },
+        {
+          "version": "3.0.0",
+          "date": "2022-02-08"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен Pass для macOS",
+      "source": "https://www.rutoken.ru/support/release/pass.html",
+      "releases": [
+        {
+          "version": "1.2.0",
+          "date": "2026-10-16"
+        },
+        {
+          "version": "1.1.2",
+          "date": "2026-05-08"
+        }
+      ]
+    },
+    {
+      "product": "rtPKCS11ECP",
+      "source": "https://www.rutoken.ru/support/release/pkcs.html",
+      "releases": [
+        {
+          "version": "2.23.0.0",
+          "date": "2026-11-27"
+        },
+        {
+          "version": "2.22.1.0",
+          "date": "2026-10-13"
+        },
+        {
+          "version": "2.21.3.0",
+          "date": "2026-08-24"
+        },
+        {
+          "version": "2.21.1.0",
+          "date": "2026-08-19"
+        },
+        {
+          "version": "2.21.0.0",
+          "date": "2026-07-29"
+        },
+        {
+          "version": "2.19.0.0",
+          "date": "2026-04-17"
+        },
+        {
+          "version": "2.18.4.0",
+          "date": "2025-12-22"
+        },
+        {
+          "version": "2.18.1.0",
+          "date": "2025-10-16"
+        },
+        {
+          "version": "2.18.0.0",
+          "date": "2025-09-16"
+        },
+        {
+          "version": "2.17.5.0",
+          "date": "2025-05-07"
+        },
+        {
+          "version": "2.17.3.0",
+          "date": "2025-03-03"
+        },
+        {
+          "version": "2.17.2.0",
+          "date": "2025-02-18"
+        },
+        {
+          "version": "2.17.1.0",
+          "date": "2025-01-22"
+        },
+        {
+          "version": "2.16.1.0",
+          "date": "2024-11-25"
+        },
+        {
+          "version": "2.15.1.0",
+          "date": "2024-09-23"
+        },
+        {
+          "version": "2.14.1.0",
+          "date": "2024-04-05"
+        },
+        {
+          "version": "2.14.0.0",
+          "date": "2024-03-25"
+        },
+        {
+          "version": "2.13.0.0",
+          "date": "2023-12-04"
+        },
+        {
+          "version": "2.11.0.0",
+          "date": "2023-10-11"
+        },
+        {
+          "version": "2.8.1.0",
+          "date": "2023-06-05"
+        },
+        {
+          "version": "2.8.0.0",
+          "date": "2023-05-25"
+        },
+        {
+          "version": "2.7.1.0",
+          "date": "2022-12-14"
+        },
+        {
+          "version": "2.6.1.0",
+          "date": "2022-10-03"
+        },
+        {
+          "version": "2.4.1.0",
+          "date": "2022-08-22"
+        },
+        {
+          "version": "2.4.0.0",
+          "date": "2022-06-08"
+        },
+        {
+          "version": "2.3.3.0",
+          "date": "2022-03-20"
+        },
+        {
+          "version": "2.3.2.0",
+          "date": "2021-12-10"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен Плагин",
+      "source": "https://www.rutoken.ru/support/release/plugin.html",
+      "releases": [
+        {
+          "version": "4.13.0.0",
+          "date": "2026-10-02"
+        },
+        {
+          "version": "4.12.3.0",
+          "date": "2026-09-17"
+        },
+        {
+          "version": "4.12.2.0",
+          "date": "2026-07-30"
+        },
+        {
+          "version": "4.12.1.0",
+          "date": "2026-06-01"
+        },
+        {
+          "version": "4.12.0.0",
+          "date": "2026-04-28"
+        },
+        {
+          "version": "4.11.5.0",
+          "date": "2026-01-16"
+        },
+        {
+          "version": "4.11.4.0",
+          "date": "2025-10-23"
+        },
+        {
+          "version": "4.11.3.0",
+          "date": "2025-09-18"
+        },
+        {
+          "version": "4.11.2.0",
+          "date": "2025-08-08"
+        },
+        {
+          "version": "4.11.1.0",
+          "date": "2025-07-30"
+        },
+        {
+          "version": "4.11.0.0",
+          "date": "2025-07-14"
+        },
+        {
+          "version": "4.10.1.0",
+          "date": "2024-11-13"
+        },
+        {
+          "version": "4.10.0.0",
+          "date": "2024-07-29"
+        },
+        {
+          "version": "4.9.1.0",
+          "date": "2024-04-01"
+        },
+        {
+          "version": "4.8.0.0",
+          "date": "2024-01-24"
+        },
+        {
+          "version": "4.7.0",
+          "date": "2022-09-06"
+        },
+        {
+          "version": "4.6.0",
+          "date": "2022-01-13"
+        },
+        {
+          "version": "4.5.6",
+          "date": "2021-08-12"
+        },
+        {
+          "version": "4.5.5",
+          "date": "2021-02-24"
+        }
+      ]
+    },
+    {
+      "product": "Утилита администрирования Рутокен",
+      "source": "https://www.rutoken.ru/support/release/rtadmin.html",
+      "releases": [
+        {
+          "version": "3.2.2",
+          "date": "2026-09-22"
+        },
+        {
+          "version": "3.2",
+          "date": "2026-08-14"
+        },
+        {
+          "version": "3.1",
+          "date": "2024-06-18"
+        },
+        {
+          "version": "2.4",
+          "date": "2022-07-22"
+        },
+        {
+          "version": "2.3",
+          "date": "2021-08-24"
+        },
+        {
+          "version": "2.0",
+          "date": "2019-10-10"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен SDK",
+      "source": "https://www.rutoken.ru/support/release/sdk.html",
+      "releases": [
+        {
+          "version": "280826",
+          "date": "2026-08-28"
+        },
+        {
+          "version": "150526",
+          "date": "2026-05-15"
+        },
+        {
+          "version": "270326",
+          "date": "2026-03-27"
+        },
+        {
+          "version": "090226",
+          "date": "2026-02-09"
+        },
+        {
+          "version": "280325",
+          "date": "2025-03-28"
+        },
+        {
+          "version": "291123",
+          "date": "2023-12-11"
+        },
+        {
+          "version": "091123",
+          "date": "2023-11-09"
+        },
+        {
+          "version": "240323",
+          "date": "2023-03-24"
+        },
+        {
+          "version": "080223",
+          "date": "2023-02-13"
+        },
+        {
+          "version": "141222",
+          "date": "2022-12-14"
+        },
+        {
+          "version": "040522",
+          "date": "2022-05-04"
+        },
+        {
+          "version": "080421",
+          "date": "2021-04-08"
+        },
+        {
+          "version": "140920",
+          "date": "2020-09-14"
+        },
+        {
+          "version": "180919",
+          "date": "2019-09-18"
+        },
+        {
+          "version": "280619",
+          "date": "2019-06-28"
+        }
+      ]
+    },
+    {
+      "product": "Утилита диагностики Рутокен",
+      "source": "https://www.rutoken.ru/support/release/udr.html",
+      "releases": [
+        {
+          "version": "0.5.0",
+          "date": "2026-09-14"
+        },
+        {
+          "version": "0.3.0",
+          "date": "2026-07-28"
+        },
+        {
+          "version": "0.2.0",
+          "date": "2024-08-22"
+        }
+      ]
+    },
+    {
+      "product": "Рутокен VCR",
+      "source": "https://www.rutoken.ru/support/release/vcr.html",
+      "releases": [
+        {
+          "version": "1.2.2",
+          "date": "2023-11-01"
+        },
+        {
+          "version": "1.2.1",
+          "date": "2023-08-24"
+        },
+        {
+          "version": "1.2.0",
+          "date": "2023-08-21"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2022-02-22"
+        }
+      ]
+    }
+  ],
+  "jacarta": [
+    {
+      "product": "Единый Клиент JaCarta",
+      "sources": [
+        "https://aladdin-rd.ru/catalog/jacarta-client/",
+        "https://aladdin-rd.ru/support/downloads/jacarta/jacartauc-win64/",
+        "https://www.aladdin-rd.ru/support/downloads/43987/",
+        "https://www.aladdin-rd.ru/company/pressroom/news/vypusen-edinyj-klient-jacarta-versii-2131/"
+      ],
+      "versions": [
+        "3.3.6.3921",
+        "3.3.5",
+        "3.3",
+        "3.1",
+        "3.0",
+        "2.13.1",
+        "2.13",
+        "2.12.2",
+        "2.11.0.1754"
+      ]
+    },
+    {
+      "product": "JaCarta-2 SDK (documentation)",
+      "sources": [
+        "https://developer.aladdin-rd.ru/jacarta2_sdk/2.4.1/guide.html"
+      ],
+      "versions": [
+        "2.4.1"
+      ]
+    },
+    {
+      "product": "JaCarta Management System (documentation)",
+      "sources": [
+        "https://www.aladdin-rd.ru/support/downloads/jms/",
+        "https://www.aladdin-rd.ru/company/history/"
+      ],
+      "versions": [
+        "3.7",
+        "3.1.1"
+      ]
+    },
+    {
+      "product": "JaCarta Mobile SDK Android (documentation)",
+      "sources": [
+        "https://developer.aladdin-rd.ru/jc_mobile_sdk_android/2.5.3/guide.html"
+      ],
+      "versions": [
+        "2.5.3"
+      ]
+    },
+    {
+      "product": "JaCarta Management System Special Edition",
+      "sources": [
+        "https://www.aladdin-rd.ru/support/downloads/jacarta-management-system-special-edition/"
+      ],
+      "versions": []
+    }
+  ],
+  "rutoken_windows_archive": {
+    "source": "https://www.rutoken.ru/support/download/stable/",
+    "releases": [
+      {
+        "version": "5.2.1.0",
+        "date": "2026-08-19"
+      },
+      {
+        "version": "5.0.1.0",
+        "date": "2026-01-23"
+      },
+      {
+        "version": "4.18.6.0",
+        "date": "2025-12-30"
+      },
+      {
+        "version": "4.9.1.0",
+        "date": "2021-09-09"
+      },
+      {
+        "version": "2.100.00.0542",
+        "date": "2014-11-20"
+      },
+      {
+        "version": "2.57.00.0387",
+        "date": "2010-11-25"
+      },
+      {
+        "version": "2.15.01.0140",
+        "date": "2008-01-11"
+      }
+    ]
+  }
+}

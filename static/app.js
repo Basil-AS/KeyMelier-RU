@@ -823,8 +823,10 @@ function renderSettingsView() {
       </div>
     </section>
     <section class="card" id="settings-platform-card"></section>
+    <section class="card" id="settings-vendor-card"></section>
     ${syncCardHtml()}`;
   renderSettingsPlatformCard();
+  renderVendorTokenCard();
 }
 
 // Everything known about keys and accounts as JSON or CSV (names only, no secrets)

@@ -34,6 +34,7 @@ SCRIPTS = (
     "view-otp.js",
     "view-key-settings.js",
     "view-platform.js",
+    "view-vendor-tokens.js",
     "app.js",
 )
 
