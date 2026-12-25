@@ -592,6 +592,7 @@ connections. The separate getInfo probe checks the replies.
 | Windows 10 / 11 | 1.8.9-ru.7 | Rutoken (with both rtPKCS11ECP.dll and rtPKCS11.dll installed) | | Not tested | Not tested | Not tested | Not tested | Verify single physical Rutoken appears once in sidebar (no duplicate), actions menu opens below button, and AAGUID/Passkeys tile are hidden. |
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.7 | Test Rutoken / JaCarta / ESMART / OpenSC token | | Not tested | Not tested | Not tested | Not tested | Verify PKCS#11 management operations (PIN change/unblock, object listing, keypair generation, PEM import, sign test, delete, token init) with native consent on an expendable test token. |
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.7 | – | – | Not tested | Not tested | Not tested | Not tested | Verify automatic driver installer in Driver Center (Rutoken Authenticode installer on Windows; OpenSC via winget/MSI, pkexec apt/dnf/pacman, or brew/DMG). |
+| Windows 10 / 11, macOS, Linux | 1.8.9-ru.8 | Rutoken (Lite / ECP 2.0 / 3.0), JaCarta, ESMART | | Not tested | Not tested | Not tested | Not tested | Verify PKCS#11 init/PIN forms show default PIN chips without literal null, inline tabs appear without unnecessary Advanced menu, history inline rename works, and PKCS#11 token is omitted from accounts matrix. |
 
 Open combinations are all rows marked **Not tested**. Add rows for further
 models; for an update test write "update from x.y" in the notes (procedure

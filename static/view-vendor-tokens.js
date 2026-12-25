@@ -372,8 +372,9 @@ function defaultPinChipsNode(st, role, inputClass) {
   const chips = list.map(item => {
     const b = uiElement('button', {
       type: 'button', class: 'btn btn-secondary btn-small vendor-pin-chip',
+      title: t('vendor.mgr.defaultChip'),
       'data-default-pin': item.value, 'data-pin-target': inputClass,
-    }, `${t('vendor.mgr.defaultChip')}: ${item.label} (${item.value})`);
+    }, `${item.value} · ${item.label}`);
     b.addEventListener('click', ev => {
       const form = ev.target.closest('form');
       const inp = form?.querySelector(`.${inputClass}`);
@@ -384,6 +385,10 @@ function defaultPinChipsNode(st, role, inputClass) {
   return uiElement('div', { class: 'vendor-pin-chips' },
     uiElement('div', { class: 'form-actions att-actions' }, ...chips),
     uiElement('p', { class: 'field-hint' }, t('vendor.mgr.defaultPinHint')));
+}
+
+function appendNodes(el, ...nodes) {
+  el.append(...nodes.flat().filter(n => n != null && n !== false));
 }
 
 function pkcs11FormNode(st, token) {
@@ -402,7 +407,7 @@ function pkcs11FormNode(st, token) {
   const errNode = pkcs11Error ? uiElement('p', { class: 'field-error' }, pkcs11Error) : null;
 
   if (kind === 'objects') {
-    form.append(
+    appendNodes(form,
       heading(t('vendor.mgr.objectsBtn')),
       fieldNode('p11-pin', t('vendor.mgr.userPin')),
       defaultPinChipsNode(st, 'user', 'p11-pin'),
@@ -411,7 +416,7 @@ function pkcs11FormNode(st, token) {
     );
   } else if (kind === 'change-user' || kind === 'change-so') {
     const role = kind === 'change-so' ? 'so' : 'user';
-    form.append(
+    appendNodes(form,
       heading(t(role === 'so' ? 'vendor.mgr.changeSoPin' : 'vendor.mgr.changeUserPin')),
       fieldNode('p11-current', t('vendor.mgr.currentPin')),
       defaultPinChipsNode(st, role, 'p11-current'),
@@ -421,7 +426,7 @@ function pkcs11FormNode(st, token) {
       uiElement('div', { class: 'form-actions' }, cancelBtn, submitBtn(t(role === 'so' ? 'vendor.mgr.changeSoPin' : 'vendor.mgr.changeUserPin'))),
     );
   } else if (kind === 'unblock') {
-    form.append(
+    appendNodes(form,
       heading(t('vendor.mgr.unblockPin')),
       fieldNode('p11-so', t('vendor.mgr.soPin')),
       defaultPinChipsNode(st, 'so', 'p11-so'),
@@ -434,7 +439,7 @@ function pkcs11FormNode(st, token) {
     const algos = st.has_gost
       ? [['GOST-2012-256', 'ГОСТ Р 34.10-2012 (256)'], ['GOST-2012-512', 'ГОСТ Р 34.10-2012 (512)'], ['RSA-2048', 'RSA-2048'], ['EC-P256', 'ECDSA P-256']]
       : [['RSA-2048', 'RSA-2048'], ['EC-P256', 'ECDSA P-256'], ['GOST-2012-256', 'ГОСТ Р 34.10-2012 (256)'], ['GOST-2012-512', 'ГОСТ Р 34.10-2012 (512)']];
-    form.append(
+    appendNodes(form,
       heading(t('vendor.mgr.generate')),
       selectFieldNode('p11-algo bk-select', t('vendor.mgr.algo'), algos),
       fieldNode('p11-label', t('vendor.mgr.label'), 'text', '', { maxlength: 64, placeholder: 'KeyMelier-Key' }),
@@ -444,7 +449,7 @@ function pkcs11FormNode(st, token) {
       uiElement('div', { class: 'form-actions' }, cancelBtn, submitBtn(t('vendor.mgr.generate'))),
     );
   } else if (kind === 'import') {
-    form.append(
+    appendNodes(form,
       heading(t('vendor.mgr.import')),
       uiElement('label', { class: 'field' }, uiElement('span', {}, 'PEM'),
         uiElement('textarea', { class: 'p11-pem', rows: 5, spellcheck: 'false', placeholder: '-----BEGIN CERTIFICATE-----' })),
@@ -457,7 +462,7 @@ function pkcs11FormNode(st, token) {
     );
   } else if (kind === 'sign') {
     const ctx = pkcs11FormCtx || {};
-    form.append(
+    appendNodes(form,
       heading(`${t('vendor.mgr.signTest')}${ctx.label ? ` · ${ctx.label}` : ''}`),
       fieldNode('p11-pin', t('vendor.mgr.userPin')),
       defaultPinChipsNode(st, 'user', 'p11-pin'),
@@ -466,7 +471,7 @@ function pkcs11FormNode(st, token) {
     );
   } else if (kind === 'delete') {
     const ctx = pkcs11FormCtx || {};
-    form.append(
+    appendNodes(form,
       heading(`${t('vendor.mgr.deleteObj')} (${ctx.obj_class || ''}${ctx.label ? ` · ${ctx.label}` : ''})`),
       fieldNode('p11-pin', t('vendor.mgr.userPin')),
       defaultPinChipsNode(st, 'user', 'p11-pin'),
@@ -475,7 +480,7 @@ function pkcs11FormNode(st, token) {
       uiElement('div', { class: 'form-actions' }, cancelBtn, submitBtn(t('vendor.mgr.deleteObj'), 'btn btn-danger')),
     );
   } else if (kind === 'init') {
-    form.append(
+    appendNodes(form,
       heading(t('vendor.mgr.initToken')),
       uiElement('p', { class: 'field-hint warn-text' }, t('vendor.mgr.initWarn')),
       fieldNode('p11-so', t('vendor.mgr.soPin')),

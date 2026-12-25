@@ -366,20 +366,27 @@ async function main() {
 
   // ── 3. Menus and dialogs ──
   await test('Advanced menu: arrows, End, Escape returns focus, Enter opens an item', async () => {
-    await js('selectToken("demo-yk5"); switchTab("overview")');
-    await focus('#tab-more-btn');
-    await press('ArrowDown');
-    assert(await js('!$("tab-more-menu").classList.contains("hidden")'), 'menu open');
-    const first = await active();
-    await press('ArrowDown');
-    assert(await active() !== first, 'ArrowDown moves');
-    await press('End');
-    assert(await active() === 'details', `End: ${await active()}`);
-    await press('Escape');
-    assert(await js('$("tab-more-menu").classList.contains("hidden")') && await active() === 'tab-more-btn', 'Escape closes, focus back');
-    await press('ArrowDown'); await press('End');
-    await press('Enter');
-    await until('activeTab === "details" && $("tab-more-menu").classList.contains("hidden")', 'details tab via keyboard');
+    await send('Emulation.setDeviceMetricsOverride', { width: 820, height: 700, deviceScaleFactor: 1, mobile: false });
+    try {
+      await js('selectToken("demo-yk5"); switchTab("overview"); layoutTabs()');
+      await until('!$("tab-more").classList.contains("hidden")', 'overflow menu appears in a narrow window');
+      await focus('#tab-more-btn');
+      await press('ArrowDown');
+      assert(await js('!$("tab-more-menu").classList.contains("hidden")'), 'menu open');
+      const first = await active();
+      await press('ArrowDown');
+      assert(await active() !== first, 'ArrowDown moves');
+      await press('End');
+      assert(await active() === 'details', `End: ${await active()}`);
+      await press('Escape');
+      assert(await js('$("tab-more-menu").classList.contains("hidden")') && await active() === 'tab-more-btn', 'Escape closes, focus back');
+      await press('ArrowDown'); await press('End');
+      await press('Enter');
+      await until('activeTab === "details" && $("tab-more-menu").classList.contains("hidden")', 'details tab via keyboard');
+    } finally {
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await js('layoutTabs()');
+    }
   });
   await test('actions menu (⋯): opens by keyboard, Escape returns focus', async () => {
     await js('switchTab("overview")');
@@ -1118,9 +1125,7 @@ async function main() {
       await click('#key-list [data-id="platform-macos"]');
       await until('selectedId === "platform-macos"', 'platform store selected');
       assert(await js('$("touch-banner").classList.contains("hidden")'), 'no hardware touch prompt for OS store');
-      await focus('#tab-more-btn');
-      await press('ArrowDown');
-      await until('!$("tab-more-menu").classList.contains("hidden") && !document.querySelector("[data-tab=piv]").classList.contains("hidden")', 'advanced menu with PIV open');
+      await until('!!document.querySelector(".tabs > [data-tab=piv]:not(.hidden)")', 'PIV tab shown inline for OS store');
       await click('[data-tab="piv"]');
       await until('$("piv-content").textContent.includes("Erika Mustermann")', 'OS certificates rendered');
       await click('[data-tab="passkeys"]');
@@ -1151,6 +1156,7 @@ async function main() {
       await until('selectedId === "pkcs11-rutoken-ecp-4100abcd"', 'Rutoken selected');
       assert(await js('$("key-aaguid").classList.contains("hidden")'), 'AAGUID hidden for PKCS#11 token');
       assert(await js('!$("tiles").textContent.includes(t("tile.passkeys"))'), 'Passkeys tile hidden on PKCS#11 overview');
+      assert(await js('$("tab-more").classList.contains("hidden") && !!document.querySelector(".tabs > [data-tab=piv]:not(.hidden)[role=tab]")'), 'Rutoken tabs shown inline without overflow menu at 1280px');
       await click('#key-actions-btn');
       await until('!$("key-actions-menu").classList.contains("hidden")', 'key actions menu opens on PKCS#11');
       assert(await js('!$("export-btn").classList.contains("hidden")'), 'export button visible on PKCS#11');
@@ -1160,19 +1166,17 @@ async function main() {
       await js('switchTab("details")');
       await until('!document.querySelector("[data-pane=details]").classList.contains("hidden")', 'details tab visible');
       assert(await js('!$("det-identity").textContent.includes("00000000-0000-0000-0000-000000000000")'), 'zero AAGUID not shown in PKCS#11 details');
-      await focus('#tab-more-btn');
-      await press('ArrowDown');
-      await until('!$("tab-more-menu").classList.contains("hidden") && !document.querySelector("[data-tab=piv]").classList.contains("hidden")', 'advanced menu with PIV open');
-      await click('[data-tab="piv"]');
+      await click('.tabs > [data-tab="piv"]');
       await until('$("piv-content").textContent.includes("Erika Mustermann") && $("piv-content").textContent.includes("34.10-2012")', 'GOST QES cert rendered');
       assert(await js('!!document.querySelector("[data-testid=pkcs11-pin-card]")'), 'PKCS#11 PIN manager card rendered');
       await js('window.__demoCalls.length = 0');
       await click('[data-pkcs-form="change-user"]');
       await until('!!document.querySelector("[data-default-pin=\\"12345678\\"]")', 'default User PIN chip rendered');
+      assert(await js('!document.querySelector("#piv-content form")?.textContent.includes("null")'), 'no literal null text in PKCS#11 form');
       await click('[data-default-pin="12345678"]');
       assert(await js('document.querySelector(".p11-current")?.value === "12345678"'), 'chip fills current PIN field');
       assert(await js('!window.__demoCalls.includes("pkcs11_change_pin")'), 'chip never auto-submits form');
-      assert(await js('$("tab-more-current").textContent === "" && document.querySelector("#tab-more-menu [data-tab=piv]").getAttribute("aria-current") === "page"'), 'tab-more compact with aria-current');
+      assert(await js('document.querySelector(".tabs > [data-tab=piv]")?.getAttribute("aria-selected") === "true" && $("tab-more").classList.contains("hidden")'), 'inline PIV tab active with aria-selected');
       await js('switchTab("security")');
       await until('$("pq-card").textContent.includes(t("pq.notApplicable"))', 'PKCS#11 shows Not applicable instead of FIDO2 unknown');
       assert(await js('!$("pq-card").textContent.includes(t("pq.unknown"))'), 'no false FIDO2 algorithms unknown warning');
@@ -1181,20 +1185,17 @@ async function main() {
       await until('document.querySelector("#keys-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken in All keys table');
       assert(await js('!document.querySelector("#keys-content tr[data-row-key=\\"pkcs11-rutoken-ecp-4100abcd\\"]").textContent.includes(t("keys.pin.none"))'), 'Rutoken PIN column does not falsely show no PIN');
       await click('#nav-accounts');
-      await until('document.querySelector("#accounts-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken column in backup matrix');
-      assert(await js(`(() => {
-        const ths = [...document.querySelectorAll('#accounts-content .acc-table thead th')];
-        const idx = ths.findIndex(th => th.textContent.includes('Rutoken ECP 3.0'));
-        if (idx < 0) return false;
-        const cells = [...document.querySelectorAll('#accounts-content .acc-table tbody tr.acc-sub-row')].map(tr => tr.children[idx]).filter(Boolean);
-        return cells.length > 0 && cells.every(td => !td.classList.contains('gap') && td.title === t('pq.notApplicable'));
-      })()`), 'Rutoken column in matrix is notApplicable and never a gap');
+      await until('!!document.querySelector("#accounts-content .acc-table thead")', 'accounts matrix rendered');
+      assert(await js('!document.querySelector("#accounts-content .acc-table thead").textContent.includes("Rutoken ECP 3.0")'), 'PKCS#11 Rutoken omitted from accounts matrix');
     } finally {
       await js('call("set_settings", { values: { show_pkcs11_tokens: false } }).then(async s => { appSettings = s; await loadTokens(); await loadHistory(); selectToken("demo-yk5"); });');
     }
   });
-  await test('sidebar inline rename by dblclick/F2 with Enter and Escape', async () => {
+  await test('sidebar inline rename by dblclick/F2 with Enter and Escape (live and history)', async () => {
     const prev = await js('historyKeys.get(tokens.get("demo-yk5").history_id)?.label || ""');
+    const histKid = await js('document.querySelector("#history-list .key-item[data-hist]")?.dataset.hist || ""');
+    assert(!!histKid, 'offline history entry exists in sidebar');
+    const prevHist = await js(`historyKeys.get(${JSON.stringify(histKid)})?.label || ""`);
     await js(`window.__origCallRename = window.pywebview.api.call;
       window.pywebview.api.call = async (m, args) => {
         if (m === 'history_rename') {
@@ -1205,8 +1206,10 @@ async function main() {
       };`);
     try {
       await js('selectToken("demo-yk5")');
+      const liveShown = await js('document.querySelector("#key-list [data-id=demo-yk5] .key-item-name").textContent');
       await js('document.querySelector("#key-list [data-id=demo-yk5] .key-item-name").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
       await until('!!document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename")', 'inline rename input opened on dblclick');
+      assert(await js('document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename").value') === liveShown, 'live rename pre-filled with current displayed name');
       await press('Escape');
       await until('!document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename")', 'Escape cancels inline rename');
       await focus('#key-list [data-id="demo-yk5"]');
@@ -1215,9 +1218,25 @@ async function main() {
       await js('{ const inp = document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename"); inp.value = "Office Primary"; }');
       await press('Enter');
       await until('document.querySelector("#key-list [data-id=demo-yk5] .key-item-name")?.textContent === "Office Primary"', 'Enter saves inline rename');
+
+      const histSel = `#history-list .key-item[data-hist="${histKid}"]`;
+      const histShown = await js(`document.querySelector(${JSON.stringify(histSel + ' .key-item-name')}).textContent`);
+      await js(`document.querySelector(${JSON.stringify(histSel + ' .key-item-name')}).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+      await until(`!!document.querySelector(${JSON.stringify(histSel + ' .key-item-rename')})`, 'history inline rename opened on dblclick');
+      assert(await js(`document.querySelector(${JSON.stringify(histSel + ' .key-item-rename')}).value`) === histShown, 'history rename pre-filled with current displayed name');
+      await js(`{ const inp = document.querySelector(${JSON.stringify(histSel + ' .key-item-rename')}); inp.value = "Old Backup"; }`);
+      await press('Enter');
+      await until(`document.querySelector(${JSON.stringify(histSel + ' .key-item-name')})?.textContent === "Old Backup"`, 'Enter saves history inline rename');
+      await focus(histSel);
+      await press('F2');
+      await until(`!!document.querySelector(${JSON.stringify(histSel + ' .key-item-rename')})`, 'history inline rename opened on F2');
+      await press('Escape');
+      await until(`!document.querySelector(${JSON.stringify(histSel + ' .key-item-rename')})`, 'Escape cancels history inline rename');
     } finally {
       await js(`window.pywebview.api.call = window.__origCallRename; delete window.__origCallRename;
-        { const kid = tokens.get("demo-yk5").history_id; const cur = historyKeys.get(kid); if (cur) { historyKeys.set(kid, { ...cur, label: ${JSON.stringify(prev)} }); render(); } }`);
+        { const kid = tokens.get("demo-yk5").history_id; const cur = historyKeys.get(kid); if (cur) historyKeys.set(kid, { ...cur, label: ${JSON.stringify(prev)} }); }
+        { const cur = historyKeys.get(${JSON.stringify(histKid)}); if (cur) historyKeys.set(${JSON.stringify(histKid)}, { ...cur, label: ${JSON.stringify(prevHist)} }); }
+        render();`);
     }
   });
   await test('read feedback, dialog completion, batch cancellation and algorithm results', async () => {

@@ -269,6 +269,53 @@ class VendorTokenServiceTests(unittest.TestCase):
         with self.assertRaises(PinError):
             self.svc.set_settings({"show_pkcs11_tokens": "yes"})
 
+    def test_piv_returns_pkcs11_metadata_and_default_pins(self):
+        rutoken_inv = {
+            "busy": False,
+            "modules": [
+                {
+                    "id": "rutoken-ecp",
+                    "vendor": "Rutoken",
+                    "status": "ok",
+                    "library": "2.23",
+                    "cryptoki": "2.40",
+                    "tokens": [
+                        {
+                            "label": "Rutoken Lite",
+                            "manufacturer": "Aktiv Co.",
+                            "model": "Rutoken lite",
+                            "serial": "4100ABCD",
+                            "reader": "Aktiv Rutoken lite 00 00",
+                            "firmware": "20.1",
+                            "hardware": "10.0",
+                            "flags": "0x0000040D",
+                            "pin_flags": ["CKF_USER_PIN_INITIALIZED", "CKF_TOKEN_INITIALIZED"],
+                            "min_pin": 6,
+                            "max_pin": 32,
+                            "mechanisms": ["RSA PKCS#1"],
+                            "has_gost": False,
+                            "certificates": {"items": [], "unreadable": 0, "limited": False},
+                        }
+                    ],
+                }
+            ],
+            "pcsc_readers": [],
+        }
+        with patch.object(vendor_tokens, "inventory", return_value=rutoken_inv):
+            svc = service_mod.KeyService(
+                FakeScanner(), None, history=History(self.tmp / "h_rt.json", enabled=True, encrypted=False)
+            )
+            svc.vendor_token_inventory()
+            toks = svc.tokens()["tokens"]
+            self.assertEqual(len(toks), 1)
+            piv = svc.piv(toks[0]["id"])
+            self.assertTrue(piv["pkcs11"])
+            self.assertEqual(piv["vendor"], "Rutoken")
+            self.assertEqual(piv["min_pin"], 6)
+            self.assertEqual(piv["max_pin"], 32)
+            self.assertEqual(piv["default_pins"]["user"][0]["value"], "12345678")
+            self.assertEqual(piv["default_pins"]["so"][0]["value"], "87654321")
+
     def test_decode_extra_mechanisms_and_deduplication(self):
         self.assertEqual(vendor_tokens.decode_mechanism(0x00000200), "MD2")
         self.assertEqual(vendor_tokens.decode_mechanism(0x00000210), "MD5")

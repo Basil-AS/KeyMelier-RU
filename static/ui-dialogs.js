@@ -18,6 +18,8 @@ function trapFocus(dialog) {
   });
 }
 
+const ADV_TABS = ['openpgp', 'piv', 'otp', 'settings', 'details'];
+
 // "Advanced" menu of the tab bar: shown when it has an item for this key;
 // names the active area when one of its items is open
 function syncTabMore() {
@@ -30,6 +32,33 @@ function syncTabMore() {
     if (b === active) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
+}
+
+function layoutTabs() {
+  const bar = document.querySelector('.tabs'), more = $('tab-more'), menu = $('tab-more-menu');
+  if (!bar || !more || !menu || bar.clientWidth === 0) { syncTabMore(); return; }
+  if (!menu.classList.contains('hidden')) setTabMenu(false);
+  const adv = ADV_TABS.map(id => document.querySelector(`.tab[data-tab="${id}"]`)).filter(Boolean);
+  const setRole = (b, role) => {
+    b.setAttribute('role', role);
+    if (role === 'tab') b.removeAttribute('aria-current');
+    else b.removeAttribute('aria-selected');
+  };
+  for (const b of adv) { bar.insertBefore(b, more); setRole(b, 'tab'); }
+  more.classList.add('hidden');
+  if (bar.scrollWidth > bar.clientWidth + 1) {
+    more.classList.remove('hidden');
+    for (const b of [...adv].reverse()) {
+      menu.prepend(b);
+      setRole(b, 'menuitem');
+      if (b.classList.contains('hidden')) continue;
+      if (bar.scrollWidth <= bar.clientWidth + 1) break;
+    }
+  }
+  for (const b of document.querySelectorAll('.tab')) {
+    if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', String(b.dataset.tab === activeTab));
+  }
+  syncTabMore();
 }
 
 function setTabMenu(open, focusFirst = false) {

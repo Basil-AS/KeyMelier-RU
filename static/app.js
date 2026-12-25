@@ -303,13 +303,13 @@ function sidebarKeyNode(tok, historyEntry = null) {
   return row;
 }
 
-function startInlineRename(row, nameEl, tok) {
-  if (!row || !nameEl || !tok?.history_id || row.querySelector('.key-item-rename')) return;
+function startInlineRename(row, nameEl, kid, currentName) {
+  if (!row || !nameEl || !kid || row.querySelector('.key-item-rename')) return;
   const prevText = nameEl.textContent;
-  const currentLabel = historyKeys.get(tok.history_id)?.label || '';
+  const initial = currentName || prevText || '';
   const inp = uiElement('input', {
-    type: 'text', class: 'key-item-rename', maxlength: 60, value: currentLabel,
-    placeholder: displayName(tok), spellcheck: 'false', 'aria-label': t('hist.name'),
+    type: 'text', class: 'key-item-rename', maxlength: 60, value: initial,
+    placeholder: initial, spellcheck: 'false', 'aria-label': t('hist.name'),
   });
   let done = false;
   const cancel = () => {
@@ -320,9 +320,13 @@ function startInlineRename(row, nameEl, tok) {
   const commit = async () => {
     if (done) return;
     done = true;
-    const label = inp.value;
+    const label = inp.value.trim();
+    if (label === initial.trim()) {
+      nameEl.textContent = prevText;
+      return;
+    }
     try {
-      const summary = await call('history_rename', { kid: tok.history_id, label });
+      const summary = await call('history_rename', { kid, label });
       historyKeys.set(summary.key_id, summary);
       render();
       showToast(t('hist.name.saved'), 'success');
@@ -440,7 +444,7 @@ function renderKeyView(token) {
   $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline || !!token.is_platform || !!token.is_pkcs11);
   document.querySelectorAll('.tab[data-tab]').forEach(b => b.classList.toggle('hidden', !tabAllowed(token, b.dataset.tab)));
   if (!tabAllowed(token, activeTab)) switchTab('overview');
-  syncTabMore();
+  layoutTabs();
 
   renderAaguid(token);
   renderTiles(token);
@@ -1259,9 +1263,9 @@ function switchTab(tab) {
   activeTab = tab;
   document.querySelectorAll('.tab').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
-    b.setAttribute(b.getAttribute('role') === 'tab' ? 'aria-selected' : 'aria-current', String(b.dataset.tab === tab));
+    if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   });
-  syncTabMore();
+  layoutTabs();
   // the tab bar scrolls sideways in small windows: keep the active tab in view
   document.querySelector('.tabs .tab.active, .tabs .tab-more-btn.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   syncTabsOverflow();
@@ -1753,6 +1757,7 @@ function changeLang(choice, persist = true) {
   renderResetOverlay();
   if (activeTab === 'history') renderHistoryTab();
   renderDataStatus();
+  layoutTabs();
 }
 
 // ── Live updates ────────────────────────────────────────────────────────────
@@ -1948,7 +1953,7 @@ function init() {
     if (!tok?.history_id) return;
     ev.preventDefault();
     ev.stopPropagation();
-    startInlineRename(row, nameEl, tok);
+    startInlineRename(row, nameEl, tok.history_id, displayName(tok));
   });
   // The lock / read icons are role="button" spans inside the key button: Enter and Space act on them
   $('key-list').addEventListener('keydown', ev => {
@@ -1959,7 +1964,7 @@ function init() {
       if (tok?.history_id && nameEl) {
         ev.preventDefault();
         ev.stopPropagation();
-        startInlineRename(row, nameEl, tok);
+        startInlineRename(row, nameEl, tok.history_id, displayName(tok));
       }
       return;
     }
@@ -2139,8 +2144,31 @@ function init() {
     if (summary) { historyKeys.set(summary.key_id, summary); render(); }
   });
   $('history-list').addEventListener('click', ev => {
+    if (ev.target.closest('.key-item-rename')) return;
     const item = ev.target.closest('.key-item');
     if (item) selectHistory(item.dataset.hist);
+  });
+  $('history-list').addEventListener('dblclick', ev => {
+    const nameEl = ev.target.closest('.key-item-name');
+    const row = nameEl?.closest('.key-item[data-hist]');
+    const kid = row?.dataset.hist;
+    const entry = kid && historyKeys.get(kid);
+    if (!entry) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    startInlineRename(row, nameEl, kid, displayName(offlineToken(entry)));
+  });
+  $('history-list').addEventListener('keydown', ev => {
+    if (ev.key !== 'F2') return;
+    const row = ev.target.closest('.key-item[data-hist]');
+    const kid = row?.dataset.hist;
+    const entry = kid && historyKeys.get(kid);
+    const nameEl = row?.querySelector('.key-item-name');
+    if (entry && nameEl) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      startInlineRename(row, nameEl, kid, displayName(offlineToken(entry)));
+    }
   });
   $('hist-content').addEventListener('click', ev => {
     const b = ev.target.closest('[data-act]');
@@ -2193,7 +2221,7 @@ function init() {
       ev.preventDefault();
     }
   }, { passive: false });
-  new ResizeObserver(syncTabsOverflow).observe(tabsBar);
+  new ResizeObserver(() => { layoutTabs(); syncTabsOverflow(); }).observe(tabsBar);
   // the menu is fixed to the window: close it when its button moves
   for (const ev of ['resize', 'scroll']) {
     addEventListener(ev, e => {

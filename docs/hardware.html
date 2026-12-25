@@ -29,7 +29,7 @@
 <main>
   <p><a href="https://frank.cloud/projects/keymelier">KeyMelier</a> · <a href="index.html">Downloads</a> · <a href="guide.html">Documentation</a></p>
   <h1>Tested security keys</h1>
-  <p>Which keys KeyMelier was tested with by hand, on which system, and what worked. 19 of 41 combinations have a result;
+  <p>Which keys KeyMelier was tested with by hand, on which system, and what worked. 19 of 42 combinations have a result;
   <b>Not tested</b> means nobody has reported it yet – it does not mean it fails. Every FIDO2 key should be detected;
   what a specific key can do is shown in the app under <i>What this key can do</i>.</p>
   <p><a href="https://github.com/FiraSenax/KeyMelier/issues/new?template=tested-with.yml">Report your key</a> (a short form, without serial numbers or account names) ·
@@ -78,6 +78,7 @@
 <tr><td>Windows 10 / 11</td><td>1.8.9-ru.7</td><td>Rutoken (with both rtPKCS11ECP.dll and rtPKCS11.dll installed)</td><td>–</td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td>Verify single physical Rutoken appears once in sidebar (no duplicate), actions menu opens below button, and AAGUID/Passkeys tile are hidden.</td></tr>
 <tr><td>Windows 10 / 11, macOS, Linux</td><td>1.8.9-ru.7</td><td>Test Rutoken / JaCarta / ESMART / OpenSC token</td><td>–</td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td>Verify PKCS#11 management operations (PIN change/unblock, object listing, keypair generation, PEM import, sign test, delete, token init) with native consent on an expendable test token.</td></tr>
 <tr><td>Windows 10 / 11, macOS, Linux</td><td>1.8.9-ru.7</td><td>–</td><td>–</td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td>Verify automatic driver installer in Driver Center (Rutoken Authenticode installer on Windows; OpenSC via winget/MSI, pkexec apt/dnf/pacman, or brew/DMG).</td></tr>
+<tr><td>Windows 10 / 11, macOS, Linux</td><td>1.8.9-ru.8</td><td>Rutoken (Lite / ECP 2.0 / 3.0), JaCarta, ESMART</td><td>–</td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td><span class="st open">Not tested</span></td><td>Verify PKCS#11 init/PIN forms show default PIN chips without literal null, inline tabs appear without unnecessary Advanced menu, history inline rename works, and PKCS#11 token is omitted from accounts matrix.</td></tr>
     </tbody>
   </table></div>
   <p class="note">Results are only listed when their origin is known; automated tests (see TESTING.md) do not count as hardware results.</p>

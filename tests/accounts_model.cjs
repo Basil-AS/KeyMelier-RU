@@ -320,16 +320,15 @@ const find = (m, pred) => m.rows.find(pred);
   assert.ok(lines.some(l => l.startsWith('"Lost","","yes","passkey","lost.com","erika"')), 'lost key marked');
 }
 
-// 12. Non-FIDO PKCS#11 tokens are marked notApplicable rather than missing passkey backup
+// 12. Non-FIDO PKCS#11 tokens do not store passkeys/TOTP and are excluded from the matrix columns
 {
   const fido = key('A', { sites: [site('github.com', ['erika'])], sites_updated: day(1),
     inventory: { oath: { updated: day(1), items: [{ issuer: 'AWS', name: 'root' }] } } });
   const pkcs = key('RT', { snapshot: { is_pkcs11: true, product_name: 'Rutoken Lite' } });
   const m = buildAccountModel([fido, pkcs], NOW);
-  const pkRow = find(m, r => r.kind === 'passkey' && r.rpId === 'github.com');
-  const codeRow = find(m, r => r.kind === 'code' && r.issuer === 'AWS');
-  assert.deepEqual(cellState(m, pkRow, 'RT'), { absent: true, unknown: false, notApplicable: true });
-  assert.deepEqual(cellState(m, codeRow, 'RT'), { absent: true, unknown: false, notApplicable: true });
+  assert.equal(m.keys.some(k => k.key_id === 'RT'), false, 'PKCS#11 token omitted from matrix columns');
+  assert.ok(find(m, r => r.kind === 'passkey' && r.rpId === 'github.com'), 'passkey row preserved');
+  assert.ok(find(m, r => r.kind === 'code' && r.issuer === 'AWS'), 'OATH code row preserved');
 }
 
 console.log('Account model tests passed');

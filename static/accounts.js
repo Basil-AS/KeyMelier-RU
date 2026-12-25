@@ -54,7 +54,8 @@ function passkeyCoverage(e) {
 }
 
 function buildAccountModel(entries, now = Date.now()) {
-  const keys = [...entries].sort((a, b) => (a.lost_since ? 1 : 0) - (b.lost_since ? 1 : 0));
+  const keys = [...entries].filter(e => !e.snapshot?.is_pkcs11)
+    .sort((a, b) => (a.lost_since ? 1 : 0) - (b.lost_since ? 1 : 0));
   const isActive = keyId => !keys.find(k => k.key_id === keyId)?.lost_since;
   const groups = new Map();
   const rows = new Map();

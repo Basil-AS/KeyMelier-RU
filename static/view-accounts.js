@@ -111,14 +111,15 @@ function renderAccountsView() {
   const head = m.keys.map(k => {
     const info = m.keyInfo.get(k.key_id);
     const free = k.snapshot?.remaining_disc_creds;
+    const serial = serialLabel(k.snapshot);
     const freshText = k.lost_since ? t('bk.lostBadge')
       : k.snapshot?.is_pkcs11 ? (k.snapshot.pkcs11_info?.middleware === 'missing' ? t('vendor.not_found') : 'PKCS#11')
         : keyFreshness(info);
-    // long names: two lines in the header, the full name as tooltip (and for screen readers)
-    return `<th class="acc-key${k.lost_since ? ' lost' : ''}" scope="col"><span class="acc-key-name" title="${escHtml(keyLabel(k))}">${escHtml(keyLabel(k))}</span>
-      <span class="acc-sub">${escHtml(serialLabel(k.snapshot))}</span>
-      <span class="acc-sub${!k.snapshot?.is_pkcs11 && (info.stale || info.probeIncomplete) ? ' warn-text' : ''}">${escHtml(freshText)}</span>
-      ${!k.lost_since && free != null ? `<span class="acc-sub">${escHtml(t('acc.free', { n: free }))}</span>` : ''}</th>`;
+    const subLine = [serial, freshText].filter(Boolean).join(' · ');
+    const fullTip = [keyLabel(k), serial, freshText, !k.lost_since && free != null ? t('acc.free', { n: free }) : '']
+      .filter(Boolean).join('\n');
+    return `<th class="acc-key${k.lost_since ? ' lost' : ''}" scope="col" title="${escHtml(fullTip)}"><span class="acc-key-name">${escHtml(keyLabel(k))}</span>
+      <span class="acc-sub${!k.snapshot?.is_pkcs11 && (info.stale || info.probeIncomplete) ? ' warn-text' : ''}">${escHtml(subLine)}</span></th>`;
   }).join('');
   const cells = r => m.keys.map(k => {
     const c = cellState(m, r, k.key_id);
@@ -148,16 +149,15 @@ function renderAccountsView() {
     const open = next && accNextOpen.has(r.id);
     const nextId = `acc-next-${escHtml(r.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     return `<tr class="acc-sub-row acc-${r.level}"><th scope="row" class="acc-name acc-indent">${levelBadge(r.level)}
-      <span><span class="acc-upn" title="${escHtml(label)}">${escHtml(label)}</span>${sub ? `<span class="acc-note" title="${escHtml(sub)}">${escHtml(sub)}</span>` : ''}
-      <span class="acc-note acc-status">${escHtml(STATUS_TEXT[r.status](r))}</span>${link}
-      ${next ? `<button type="button" class="btn-link acc-next-btn" data-next="${escHtml(r.id)}" aria-expanded="${!!open}" aria-controls="${nextId}">${escHtml(t('acc.next'))}</button>` : ''}</span></th>${cells(r)}</tr>
+      <span><span class="acc-row-main"><span class="acc-upn" title="${escHtml(label)}">${escHtml(label)}</span>${sub ? `<span class="acc-note acc-inline" title="${escHtml(sub)}">${escHtml(sub)}</span>` : ''}</span>
+      <span class="acc-row-meta"><span class="acc-note acc-status">${escHtml(STATUS_TEXT[r.status](r))}</span>${link}${next ? `<button type="button" class="btn-link acc-next-btn" data-next="${escHtml(r.id)}" aria-expanded="${!!open}" aria-controls="${nextId}">${escHtml(t('acc.next'))}</button>` : ''}</span></span></th>${cells(r)}</tr>
       ${open ? `<tr class="acc-next-row" id="${nextId}"><td colspan="${cols}"><div class="acc-next-text">${escHtml(next(r))}</div></td></tr>` : ''}`;
   };
   const body = m.groups.map(g => {
     const rows = g.rows.filter(r => shown.has(r));
     if (!rows.length) return '';
     return `<tr class="acc-group acc-${g.level}"><td class="acc-name" colspan="${cols}"><span class="acc-group-label">${serviceAvatar(g.domain, g.label)}
-        <span><span class="acc-label" title="${escHtml(g.label)}">${escHtml(g.label)}</span>${g.domain && g.domain !== g.label ? `<span class="acc-note" title="${escHtml(g.domain)}">${escHtml(g.domain)}</span>` : ''}</span></span></td></tr>`
+        <span><span class="acc-label" title="${escHtml(g.label)}">${escHtml(g.label)}</span>${g.domain && g.domain !== g.label ? `<span class="acc-note acc-inline" title="${escHtml(g.domain)}">${escHtml(g.domain)}</span>` : ''}</span></span></td></tr>`
       + rows.map(r => rowHtml(r, g)).join('');
   }).join('');
   const activeCard = ACC_CARDS.find(([lvl]) => lvl === accLevel);
@@ -176,15 +176,17 @@ function renderAccountsView() {
         <input type="search" id="acc-search" placeholder="${escHtml(t('acc.search'))}" value="${escHtml(accFilter)}" spellcheck="false" aria-label="${escHtml(t('acc.search'))}">
       </div>
       ${status}
-      <ul class="acc-legend" aria-label="${escHtml(t('acc.legend.title'))}">
-        <li><span class="pill on">${escHtml(t('acc.passkey'))}</span> <span class="pill">${escHtml(t('acc.code'))}</span> ${escHtml(t('acc.legend.yes'))}</li>
-        <li><span class="acc-legend-mark">–</span> ${escHtml(t('acc.legend.no'))}</li>
-        <li><span class="acc-legend-mark">?</span> ${escHtml(t('acc.legend.unknown'))}</li>
-        <li><span class="acc-legend-mark gap">–</span> ${escHtml(t('acc.legend.gap'))}</li>
-      </ul>
-      <ul class="acc-legend acc-legend-risk" aria-label="${escHtml(t('acc.legend.risk'))}">
-        ${['crit', 'warn', 'unclear', 'info', 'ok'].map(l => `<li>${levelBadge(l)} ${escHtml(levelLabel(l))}</li>`).join('')}
-      </ul>
+      <div class="acc-legends">
+        <ul class="acc-legend" aria-label="${escHtml(t('acc.legend.title'))}">
+          <li><span class="pill on">${escHtml(t('acc.passkey'))}</span> <span class="pill">${escHtml(t('acc.code'))}</span> ${escHtml(t('acc.legend.yes'))}</li>
+          <li><span class="acc-legend-mark">–</span> ${escHtml(t('acc.legend.no'))}</li>
+          <li><span class="acc-legend-mark">?</span> ${escHtml(t('acc.legend.unknown'))}</li>
+          <li><span class="acc-legend-mark gap">–</span> ${escHtml(t('acc.legend.gap'))}</li>
+        </ul>
+        <ul class="acc-legend acc-legend-risk" aria-label="${escHtml(t('acc.legend.risk'))}">
+          ${['crit', 'warn', 'unclear', 'info', 'ok'].map(l => `<li>${levelBadge(l)} ${escHtml(levelLabel(l))}</li>`).join('')}
+        </ul>
+      </div>
       ${shown.size ? `<div class="bk-table-wrap acc-wrap" tabindex="0" aria-label="${escHtml(t('acc.title'))}"><table class="bk-table acc-table">
         <thead><tr><th scope="col" class="acc-corner">${escHtml(t('acc.service'))}</th>${head}</tr></thead>
         <tbody>${body}</tbody>

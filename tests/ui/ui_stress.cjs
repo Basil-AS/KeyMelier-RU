@@ -285,19 +285,22 @@ async function main() {
           if (b.top < s.top - 1 || b.bottom > s.bottom + 1) cut.push(row.textContent.trim().slice(0, 20));
         }
         const bar = document.querySelector('.tabs');
-        const tabs = [...bar.querySelectorAll(':scope > .tab:not(.hidden), :scope > .tab-more .tab-more-btn')];
+        const tabs = [...bar.querySelectorAll(':scope > .tab:not(.hidden), :scope > .tab-more:not(.hidden) .tab-more-btn')]
+          .filter(el => el.getBoundingClientRect().width > 0);
         const rows = new Set(tabs.map(t => Math.round(t.getBoundingClientRect().top)));
-        const active = bar.querySelector('.tab.active').getBoundingClientRect(), b = bar.getBoundingClientRect();
+        const active = (bar.querySelector('.tab.active') || bar.querySelector('.tab-more-btn.active')).getBoundingClientRect(), b = bar.getBoundingClientRect();
         return { nested: nested.length, cut, rows: rows.size, activeVisible: active.left >= b.left - 1 && active.right <= b.right + 1 };
       })()`);
       assert(r.nested === 0, 'no nested scroll boxes in the sidebar');
       assert(r.cut.length === 0, `key rows cut off: ${r.cut}`);
       assert(r.rows === 1, `tabs on ${r.rows} lines`);
       assert(r.activeVisible, 'active tab in view');
-      await js('setTabMenu(true)');
-      const menu = await js('__layout.dialog("#tab-more-menu")');
-      assert(menu === '', `Advanced menu: ${menu}`);
-      await js('setTabMenu(false)');
+      if (await js('!$("tab-more").classList.contains("hidden")')) {
+        await js('setTabMenu(true)');
+        const menu = await js('__layout.dialog("#tab-more-menu")');
+        assert(menu === '', `Advanced menu: ${menu}`);
+        await js('setTabMenu(false)');
+      }
     });
 
     await test(`${tag}: header row and account column stay in place while the matrix scrolls`, async () => {
