@@ -1,4 +1,5 @@
 """Tests for versioned release asset aliases and Russian release notes generation."""
+import os
 from pathlib import Path
 import stat
 import sys
@@ -33,7 +34,8 @@ class ReleaseAssetsTests(unittest.TestCase):
             self.assertEqual(win.read_bytes(), v_win.read_bytes())
             self.assertTrue(appimg.is_file() and v_app.is_file())
             self.assertEqual(appimg.read_bytes(), v_app.read_bytes())
-            self.assertTrue(bool(stat.S_IMODE(v_app.stat().st_mode) & 0o111))
+            if os.name != "nt":
+                self.assertTrue(bool(stat.S_IMODE(v_app.stat().st_mode) & 0o111))
 
     def test_alias_rejects_mismatched_tag(self):
         with tempfile.TemporaryDirectory() as tmp:

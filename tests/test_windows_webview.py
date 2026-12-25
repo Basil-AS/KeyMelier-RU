@@ -26,7 +26,9 @@ class ProfileTests(unittest.TestCase):
             confirm.assert_not_called()
 
     def test_unknown_session_never_shares(self):
-        with patch.object(w, "_identities", side_effect=OSError), patch.object(w, "_compat_profile") as create:
+        with patch.object(w, "_identities", side_effect=OSError), \
+             patch.object(w, "_is_elevated", return_value=False), \
+             patch.object(w, "_compat_profile") as create:
             self.assertEqual(w.prepare_profile(), (None, None))
             create.assert_not_called()
 
