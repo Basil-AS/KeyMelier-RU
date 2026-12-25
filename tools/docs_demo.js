@@ -168,8 +168,13 @@
       mechanism_count: 3, has_gost: true,
       certificate_count: 1, expired_certificates: 0, expiring_certificates: 0,
       free_private: 48128, total_private: 65536,
-      pin_flags: ['USER_PIN_INITIALIZED'], min_pin: 6, max_pin: 32,
+      pin_flags: ['CKF_USER_PIN_INITIALIZED', 'CKF_TOKEN_INITIALIZED'], min_pin: 6, max_pin: 32,
       retired_ecp2: false, certificates: rutokenCerts,
+      default_pins: {
+        user: [{ label: 'Рутокен (User)', value: '12345678' }],
+        so: [{ label: 'Рутокен (Admin / SO)', value: '87654321' }],
+        doc: 'https://dev.rutoken.ru/',
+      },
     },
   };
   const vendorInventoryData = {
@@ -179,6 +184,7 @@
       { id: 'rutoken-legacy', vendor: 'Rutoken', status: 'not_found', library: null, cryptoki: null, tokens: [] },
       { id: 'jacarta', vendor: 'JaCarta', status: 'ok', library: '3.3', cryptoki: '2.40', tokens: [] },
       { id: 'esmart', vendor: 'ESMART', status: 'not_found', library: null, cryptoki: null, tokens: [] },
+      { id: 'opensc', vendor: 'OpenSC', status: 'not_found', library: null, cryptoki: null, tokens: [] },
     ],
     pcsc_readers: [{ vendor: 'Rutoken', reader: 'Aktiv Rutoken ECP 00 00' }],
   };
@@ -216,6 +222,19 @@
       return { ...settings };
     },
     vendor_token_inventory: () => vendorInventoryData,
+    vendor_driver_status: () => ({
+      platform: 'windows',
+      rutoken: { auto: true, method: 'authenticode-exe', url: 'https://www.rutoken.ru/support/download/stable/' },
+      opensc: { auto: true, method: 'winget', url: 'https://github.com/OpenSC/OpenSC/releases' },
+      jacarta: { auto: false, method: 'manual', url: 'https://www.aladdin-rd.ru/support/downloads/jacarta/' },
+      esmart: { auto: false, method: 'manual', url: 'https://esmart.ru/' },
+    }),
+    pkcs11_objects: () => ({
+      ok: true, op: 'list_objects',
+      objects: [{ class: 'private_key', label: 'GOST Key 2026', cka_id: '4100ABCD', key_type: 'ГОСТ Р 34.10-2012 (256)', extractable: false, can_sign: true }],
+    }),
+    pkcs11_change_pin: () => api.piv({ token_id: rutokenToken.id }),
+    pkcs11_sign_test: () => ({ ok: true, op: 'sign_test', mechanism: 'ГОСТ Р 34.10-2012 (256 + Стрибог)', signature_len: 64, signature_preview: 'AABBCCDD' }),
     platform_status: () => ({ enabled: !!settings.show_platform_store, token_id: platToken.id, product_name: platToken.product_name, info: platInfo }),
     platform_passkey_add: ({ rp_id, user_name = '', display_name = '' }) => {
       const clean = String(rp_id || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
@@ -310,7 +329,13 @@
     piv: ({ token_id } = {}) => token_id === platToken.id
       ? { platform: true, authenticator: 'macos_keychain', certificates_readable: true, certificates: platCerts }
       : token_id === rutokenToken.id
-        ? { platform: true, pkcs11: true, vendor: 'Rutoken', certificates_readable: true, certificates: rutokenCerts, info: rutokenToken.pkcs11_info }
+        ? {
+            platform: true, pkcs11: true, vendor: 'Rutoken', module_id: 'rutoken-ecp',
+            reader: rutokenToken.pkcs11_info.reader, label: rutokenToken.pkcs11_info.label,
+            pin_flags: rutokenToken.pkcs11_info.pin_flags, min_pin: 6, max_pin: 32,
+            has_gost: true, default_pins: rutokenToken.pkcs11_info.default_pins,
+            certificates_readable: true, certificates: rutokenCerts,
+          }
         : piv,
     piv_export: ({ token_id } = {}) => token_id === rutokenToken.id
       ? { pem: rutokenCerts[0].pem }

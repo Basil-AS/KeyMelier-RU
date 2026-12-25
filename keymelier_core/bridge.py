@@ -38,7 +38,9 @@ ALLOWED = {
     "otp", "otp_swap", "otp_delete", "otp_static", "otp_hmac", "interfaces", "interfaces_set",
     "open_privacy_settings",
     "platform_status", "platform_passkey_add", "platform_passkey_remove", "platform_passkey_import",
-    "vendor_token_inventory",
+    "vendor_token_inventory", "vendor_driver_status", "vendor_driver_install",
+    "pkcs11_objects", "pkcs11_change_pin", "pkcs11_unblock_pin", "pkcs11_generate_keypair",
+    "pkcs11_import_cert", "pkcs11_delete_object", "pkcs11_sign_test", "pkcs11_init_token",
     "export_all", "history_export", "history_import", "update_download", "update_open", "read_contents", "passkeys_probe", "passkeys_probe_cancel",
 }
 

@@ -42,6 +42,13 @@ OPERATIONS = {
     "interfaces_set": ("USB / NFC", "if.title"),
     "history_forget": ("KeyMelier", "hist.forget.title"),
     "sync_disable": ("KeyMelier", "sync.removeFile"),
+    "pkcs11_change_pin": ("PKCS#11", "piv.pin.change"),
+    "pkcs11_unblock_pin": ("PKCS#11", "pgp.unblock"),
+    "pkcs11_generate_keypair": ("PKCS#11", "piv.gen.title"),
+    "pkcs11_import_cert": ("PKCS#11", "piv.import.title"),
+    "pkcs11_delete_object": ("PKCS#11", "piv.delete.title"),
+    "pkcs11_init_token": ("PKCS#11", "piv.reset.title"),
+    "vendor_driver_install": ("KeyMelier", "cfg.title"),
 }
 
 
@@ -63,6 +70,16 @@ class NativeConsent:
         self.texts = json.loads(texts.read_text(encoding="utf-8"))
         self._lock = threading.Lock()
 
+    def _lookup_record(self, token_id):
+        if not token_id:
+            return None
+        record = self.service._scanner.get(token_id)
+        if record is None:
+            getter = getattr(self.service, "_pkcs11_record", None)
+            if callable(getter):
+                record = getter(token_id)
+        return record
+
     @contextmanager
     def authorize(self, method, args):
         if method not in OPERATIONS or (method == "sync_disable" and args.get("remove_file") is not True):
@@ -72,7 +89,7 @@ class NativeConsent:
             raise PinError("Another confirmation or operation is in progress.", "busy", status=409)
         try:
             token_id = args.get("token_id")
-            record = self.service._scanner.get(token_id) if token_id else None
+            record = self._lookup_record(token_id)
             identity = _identity(record) if record is not None else None
             lang = self.service._stored_settings().get("lang") or locale.getlocale()[0] or "en"
             words = self.texts.get(lang.lower().replace("_", "-").split("-")[0], self.texts['en'])
@@ -81,14 +98,14 @@ class NativeConsent:
             if record is not None:
                 target = _text(record.product_name) + " / " + _text(record.serial_number or record.id)
             else:
-                target = _text(args.get("kid", "KeyMelier"))
+                target = _text(args.get("kid", args.get("target", "KeyMelier")))
             # Only public identifiers/settings, never PINs, passwords or key material.
-            details = [_text(args[k]) for k in ("credential_id", "template_id", "account_id", "which", "transport", "policy")
+            details = [_text(args[k]) for k in ("credential_id", "template_id", "account_id", "which", "transport", "policy", "role", "algorithm", "obj_class", "target")
                        if k in args]
             for key in ("key", "replace", "every_time", "min_pin_length", "always_uv", "force_pin_change"):
                 if key in args:
                     details.append(f"{key}: {_text(args[key])}")
-            if method == "piv_import":
+            if method in ("piv_import", "pkcs11_import_cert"):
                 details.append("SHA-256: " + hashlib.sha256(str(args.get("pem", "")).encode()).hexdigest())
             message = f"{applet}: {action}\n\n{words['native.target']}: {target}"
             if details:
@@ -97,7 +114,7 @@ class NativeConsent:
             if self.confirm(words['native.confirm'], message) is not True:
                 raise PinError("The operation was cancelled.", "cancelled", status=409)
             if record is not None:
-                current = self.service._scanner.get(token_id)
+                current = self._lookup_record(token_id)
                 if current is not record or _identity(current) != identity:
                     raise PinError("The key changed during confirmation. Try again.", "not_found", status=404)
             yield

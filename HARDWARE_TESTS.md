@@ -589,6 +589,9 @@ connections. The separate getInfo probe checks the replies.
 | Raspberry Pi OS 64-bit (aarch64) | 1.8.0 or newer | any FIDO2 key | | Not tested | Not tested | Not tested | Not tested | ARM64 AppImage |
 | Windows 10 / 11 (x64, standard user + UAC other admin) | 1.8.9-ru.6 | – | – | Not tested | Not tested | Not tested | Not tested | Launch installed Setup and portable EXE via Run as administrator under a separate admin account; confirm WebView2 opens without read/write data directory error and ProgramData session profile is created. |
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.6 | Rutoken (Lite / ECP 2.0 / 3.0), JaCarta, ESMART | | Not tested | Not tested | Not tested | Not tested | Physical token check for Driver Center, PC/SC discovery without middleware, and read-only PKCS#11 inventory. |
+| Windows 10 / 11 | 1.8.9-ru.7 | Rutoken (with both rtPKCS11ECP.dll and rtPKCS11.dll installed) | | Not tested | Not tested | Not tested | Not tested | Verify single physical Rutoken appears once in sidebar (no duplicate), actions menu opens below button, and AAGUID/Passkeys tile are hidden. |
+| Windows 10 / 11, macOS, Linux | 1.8.9-ru.7 | Test Rutoken / JaCarta / ESMART / OpenSC token | | Not tested | Not tested | Not tested | Not tested | Verify PKCS#11 management operations (PIN change/unblock, object listing, keypair generation, PEM import, sign test, delete, token init) with native consent on an expendable test token. |
+| Windows 10 / 11, macOS, Linux | 1.8.9-ru.7 | – | – | Not tested | Not tested | Not tested | Not tested | Verify automatic driver installer in Driver Center (Rutoken Authenticode installer on Windows; OpenSC via winget/MSI, pkexec apt/dnf/pacman, or brew/DMG). |
 
 Open combinations are all rows marked **Not tested**. Add rows for further
 models; for an update test write "update from x.y" in the notes (procedure

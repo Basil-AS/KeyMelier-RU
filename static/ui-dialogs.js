@@ -71,9 +71,11 @@ function setupMenu(btnId, menuId) {
   const btn = $(btnId), menu = $(menuId);
   const items = () => [...menu.querySelectorAll('[role="menuitem"]:not(.hidden):not(:disabled)')];
   const open = first => {
+    const list = items();
+    if (!list.length) return;
     menu.classList.remove('hidden');
     btn.setAttribute('aria-expanded', 'true');
-    (first ? items()[0] : items()[0])?.focus();
+    (first ? list[0] : list[0])?.focus();
   };
   btn.addEventListener('click', () => (menu.classList.contains('hidden') ? open(true) : closeMenu(menuId)));
   btn.addEventListener('keydown', ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); open(true); } });

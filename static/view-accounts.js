@@ -222,32 +222,34 @@ function renderTiles(token) {
   const m = accountModel();
   const info = entry && m.keyInfo.get(entry.key_id);
 
-  // Passkeys on the key: what is known (never "0" for "not read")
-  const known = info && info.coverage !== 'none';
-  const count = (entry?.sites || []).reduce((n, site) => n + (site.count || 1), 0);
-  const free = token.remaining_disc_creds != null ? t('tile.passkeys.free', { n: token.remaining_disc_creds }) : '';
-  if (!known) {
-    tiles.push(tile({ cls: 'neutral', iconName: 'passkey', label: t('tile.passkeys'), primary: true,
-      value: t('tile.notRead'), sub: [t(canManage(token) ? 'tile.readHint' : 'tile.searchHint'), free].filter(Boolean).join(' · '), tab: 'passkeys' }));
-  } else {
-    const how = info.coverage === 'probe' ? t('tile.passkeys.bySearch', { n: info.probedCount }) : t('acc.fresh.read', { when: relTime(info.checked) });
-    tiles.push(tile({ cls: 'info', iconName: 'passkey', label: t('tile.passkeys'), primary: true,
-      value: t(count === 1 ? 'tile.passkeys.count1' : 'tile.passkeys.count', { n: count }), sub: [how, free].filter(Boolean).join(' · '), tab: 'passkeys' }));
-  }
+  if (!token.is_pkcs11) {
+    // Passkeys on the key: what is known (never "0" for "not read")
+    const known = info && info.coverage !== 'none';
+    const count = (entry?.sites || []).reduce((n, site) => n + (site.count || 1), 0);
+    const free = token.remaining_disc_creds != null ? t('tile.passkeys.free', { n: token.remaining_disc_creds }) : '';
+    if (!known) {
+      tiles.push(tile({ cls: 'neutral', iconName: 'passkey', label: t('tile.passkeys'), primary: true,
+        value: t('tile.notRead'), sub: [t(canManage(token) ? 'tile.readHint' : 'tile.searchHint'), free].filter(Boolean).join(' · '), tab: 'passkeys' }));
+    } else {
+      const how = info.coverage === 'probe' ? t('tile.passkeys.bySearch', { n: info.probedCount }) : t('acc.fresh.read', { when: relTime(info.checked) });
+      tiles.push(tile({ cls: 'info', iconName: 'passkey', label: t('tile.passkeys'), primary: true,
+        value: t(count === 1 ? 'tile.passkeys.count1' : 'tile.passkeys.count', { n: count }), sub: [how, free].filter(Boolean).join(' · '), tab: 'passkeys' }));
+    }
 
-  // Authenticator accounts (only keys with the OATH application)
-  const oath = entry?.inventory?.oath;
-  if (tabAllowed(token, 'oath') || oath) {
-    tiles.push(tile({ cls: oath ? 'info' : 'neutral', iconName: 'key', label: t('tile.oath'), primary: true,
-      value: oath ? t(oath.items.length === 1 ? 'tile.oath.count1' : 'tile.oath.count', { n: oath.items.length }) : t('tile.notRead'),
-      sub: oath ? t('acc.fresh.read', { when: relTime(oath.updated) }) : t('tile.readHint'), tab: 'oath' }));
-  }
+    // Authenticator accounts (only keys with the OATH application)
+    const oath = entry?.inventory?.oath;
+    if (tabAllowed(token, 'oath') || oath) {
+      tiles.push(tile({ cls: oath ? 'info' : 'neutral', iconName: 'key', label: t('tile.oath'), primary: true,
+        value: oath ? t(oath.items.length === 1 ? 'tile.oath.count1' : 'tile.oath.count', { n: oath.items.length }) : t('tile.notRead'),
+        sub: oath ? t('acc.fresh.read', { when: relTime(oath.updated) }) : t('tile.readHint'), tab: 'oath' }));
+    }
 
-  // Open tasks: accounts that depend on this key (personal mode)
-  const acc = accountCheck(token);
-  if (acc) {
-    tiles.push(tileHtml({ cls: acc.n ? 'warn' : acc.n === 0 ? 'ok' : 'neutral', iconName: 'shield', label: t('tile.accounts'), primary: true,
-      value: acc.text, sub: t('tile.accounts.sub'), view: 'accounts' }));
+    // Open tasks: accounts that depend on this key (personal mode)
+    const acc = accountCheck(token);
+    if (acc) {
+      tiles.push(tileHtml({ cls: acc.n ? 'warn' : acc.n === 0 ? 'ok' : 'neutral', iconName: 'shield', label: t('tile.accounts'), primary: true,
+        value: acc.text, sub: t('tile.accounts.sub'), view: 'accounts' }));
+    }
   }
 
   if (token.is_platform) {
@@ -280,6 +282,15 @@ function renderTiles(token) {
         label: t('vendor.certs'), primary: true,
         value: t(certCount === 1 ? 'plat.tile.certs1' : 'plat.tile.certsN', { n: certCount }),
         sub: k.expired_certificates ? t('plat.tile.certsExpired', { n: k.expired_certificates }) : t('plat.tile.certsSub'),
+        tab: 'piv' }));
+      const pf = k.pin_flags || [];
+      const pinLocked = pf.some(f => f.includes('LOCKED'));
+      const pinWarn = pf.some(f => f.includes('LOW') || f.includes('FINAL_TRY') || f.includes('TO_BE_CHANGED'));
+      const pinInit = pf.includes('CKF_USER_PIN_INITIALIZED');
+      tiles.push(tile({ cls: pinLocked || pinWarn ? 'warn' : pinInit ? 'ok' : 'neutral', iconName: 'lock',
+        label: t('vendor.pin'), primary: true,
+        value: pinLocked ? t('read.locked') : pinInit ? t('tile.pin.set') : t('unknown'),
+        sub: `${k.min_pin ?? '—'}–${k.max_pin ?? '—'} · ${t('vendor.mgr.open')}`,
         tab: 'piv' }));
       tiles.push(tile({ cls: k.retired_ecp2 ? 'warn' : 'ok', iconName: 'shield',
         label: t('vendor.crypto'),

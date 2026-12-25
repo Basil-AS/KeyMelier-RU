@@ -15,8 +15,10 @@ import ctypes as C
 from datetime import datetime, timedelta, timezone
 from hashlib import sha1, sha256
 import json
+import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -29,16 +31,42 @@ MODULES = {
     "rutoken-legacy": ("Rutoken", "rtPKCS11.dll", "librtpkcs11.so", "librtpkcs11.dylib"),
     "jacarta": ("JaCarta", "jcPKCS11-2.dll", "libjcPKCS11-2.so", "libjcPKCS11-2.dylib"),
     "esmart": ("ESMART", "isbc_pkcs11_main.dll", "libisbc_pkcs11_main.so", "libisbc_pkcs11_main.dylib"),
+    "opensc": ("OpenSC", "opensc-pkcs11.dll", "opensc-pkcs11.so", "opensc-pkcs11.so"),
 }
 VENDOR_MANUFACTURERS = {
     "Rutoken": "Aktiv (Rutoken)",
     "JaCarta": "Aladdin R.D. (JaCarta)",
     "ESMART": "ISBC (ESMART)",
+    "OpenSC": "OpenSC (PKCS#11)",
 }
 VENDOR_FORM_FACTORS = {
     "Rutoken": "token-rutoken",
     "JaCarta": "token-jacarta",
     "ESMART": "token-esmart",
+    "OpenSC": "token-esmart",
+}
+DEFAULT_PINS = {
+    "Rutoken": {
+        "user": [{"label": "Рутокен (User)", "value": "12345678"}],
+        "so": [{"label": "Рутокен (Admin / SO)", "value": "87654321"}],
+        "doc": "https://dev.rutoken.ru/",
+    },
+    "JaCarta": {
+        "user": [
+            {"label": "JaCarta ГОСТ (User)", "value": "1234567890"},
+            {"label": "JaCarta PKI (User)", "value": "11111111"},
+        ],
+        "so": [
+            {"label": "JaCarta ГОСТ (Admin / SO)", "value": "0987654321"},
+            {"label": "JaCarta PKI (Admin / SO)", "value": "00000000"},
+        ],
+        "doc": "https://aladdin-rd.ru/support/downloads/jacarta/",
+    },
+    "ESMART": {
+        "user": [{"label": "ESMART (User)", "value": "12345678"}],
+        "so": [{"label": "ESMART (Admin / SO)", "value": "87654321"}],
+        "doc": "https://esmart.ru/",
+    },
 }
 USB_VENDOR_CATALOG = {
     "vendors": {
@@ -165,6 +193,7 @@ MECHANISM_NAMES = {
     0x00000000: "RSA-KeyGen",
     0x00000001: "RSA-PKCS",
     0x00000003: "RSA-X509",
+    0x00000005: "MD5-RSA-PKCS",
     0x00000006: "SHA1-RSA-PKCS",
     0x00000009: "RSA-OAEP",
     0x0000000D: "RSA-PSS",
@@ -172,9 +201,25 @@ MECHANISM_NAMES = {
     0x00000041: "SHA384-RSA-PKCS",
     0x00000042: "SHA512-RSA-PKCS",
     0x00000043: "SHA256-RSA-PSS",
+    0x00000120: "DES-KeyGen",
+    0x00000121: "DES-ECB",
+    0x00000122: "DES-CBC",
+    0x00000130: "DES2-KeyGen",
+    0x00000131: "DES3-KeyGen",
+    0x00000132: "DES3-ECB",
+    0x00000133: "DES3-CBC",
+    0x00000200: "MD2",
+    0x00000210: "MD5",
+    0x00000211: "MD5-HMAC",
+    0x00000220: "SHA-1",
+    0x00000221: "SHA-1-HMAC",
     0x00000250: "SHA-256",
+    0x00000251: "SHA-256-HMAC",
     0x00000260: "SHA-384",
+    0x00000261: "SHA-384-HMAC",
     0x00000270: "SHA-512",
+    0x00000271: "SHA-512-HMAC",
+    0x00000350: "Generic-Secret-KeyGen",
     0x00001040: "EC-KeyGen",
     0x00001041: "ECDSA",
     0x00001042: "ECDSA-SHA1",
@@ -276,6 +321,14 @@ _FUNCTIONS = (
     "Login", "Logout", "CreateObject", "CopyObject", "DestroyObject", "GetObjectSize",
     "GetAttributeValue", "SetAttributeValue", "FindObjectsInit", "FindObjects",
     "FindObjectsFinal",
+    "EncryptInit", "Encrypt", "EncryptUpdate", "EncryptFinal",
+    "DecryptInit", "Decrypt", "DecryptUpdate", "DecryptFinal",
+    "DigestInit", "Digest", "DigestUpdate", "DigestKey", "DigestFinal",
+    "SignInit", "Sign", "SignUpdate", "SignFinal", "SignRecoverInit", "SignRecover",
+    "VerifyInit", "Verify", "VerifyUpdate", "VerifyFinal", "VerifyRecoverInit", "VerifyRecover",
+    "DigestEncryptUpdate", "DecryptDigestUpdate", "SignEncryptUpdate", "DecryptVerifyUpdate",
+    "GenerateKey", "GenerateKeyPair", "WrapKey", "UnwrapKey", "DeriveKey",
+    "SeedRandom", "GenerateRandom", "GetFunctionStatus", "CancelFunction", "WaitForSlotEvent",
 )
 
 
@@ -287,13 +340,20 @@ class Attribute(Struct):
     _fields_ = [("type", U), ("value", C.c_void_p), ("length", U)]
 
 
+class Mechanism(Struct):
+    _fields_ = [("mechanism", U), ("parameter", C.c_void_p), ("parameter_len", U)]
+
+
 class ProbeError(Exception):
-    pass
+    def __init__(self, code: str, rv: int | None = None):
+        super().__init__(code)
+        self.code = code
+        self.rv = rv
 
 
 def _check(rv):
     if rv:
-        raise ProbeError(f"0x{rv:08X}")
+        raise ProbeError(f"0x{rv:08X}", rv=rv)
 
 
 def _version(v):
@@ -521,25 +581,37 @@ def _protected_unix(path: Path) -> Path | None:
         return None
 
 
+def _safe_win_dll(path: Path, allowed_parent: Path) -> Path | None:
+    try:
+        return (
+            path
+            if path.is_file()
+            and path.resolve(strict=True).parent == allowed_parent.resolve(strict=True)
+            and not path.is_symlink()
+            else None
+        )
+    except OSError:
+        return None
+
+
 def module_path(module: str) -> Path | None:
     _, windows, linux, mac = MODULES[module]
     if sys.platform == "win32":
         buf = C.create_unicode_buffer(32768)
         size = C.windll.kernel32.GetSystemDirectoryW(buf, len(buf))
-        if not 0 < size < len(buf):
-            return None
-        root = Path(buf.value)
-        path = root / windows
-        try:
-            return (
-                path
-                if path.is_file()
-                and path.resolve(strict=True).parent == root.resolve(strict=True)
-                and not path.is_symlink()
-                else None
-            )
-        except OSError:
-            return None
+        if 0 < size < len(buf):
+            root = Path(buf.value)
+            hit = _safe_win_dll(root / windows, root)
+            if hit is not None:
+                return hit
+        if module == "opensc":
+            pf = os.environ.get("ProgramFiles")
+            if pf:
+                osc_dir = Path(pf) / "OpenSC Project" / "OpenSC" / "pkcs11"
+                hit = _safe_win_dll(osc_dir / windows, osc_dir)
+                if hit is not None:
+                    return hit
+        return None
     if sys.platform == "darwin":
         candidates = [Path("/usr/local/lib") / mac]
         if module == "rutoken-ecp":
@@ -551,6 +623,11 @@ def module_path(module: str) -> Path | None:
             candidates += [
                 Path("/Library/Frameworks/jcPKCS11-2.framework/Versions/Current/jcPKCS11-2"),
             ]
+        elif module == "opensc":
+            candidates += [
+                Path("/Library/OpenSC/lib") / mac,
+                Path("/opt/homebrew/lib") / mac,
+            ]
     elif sys.platform.startswith("linux"):
         import platform
         arch = {
@@ -561,6 +638,8 @@ def module_path(module: str) -> Path | None:
         roots = ["/usr/lib", "/usr/lib64", "/usr/local/lib"]
         if arch:
             roots.append("/usr/lib/" + arch)
+            if module == "opensc":
+                roots.append(f"/usr/lib/{arch}/pkcs11")
         candidates = [Path(root) / linux for root in roots]
         if module == "rutoken-ecp":
             candidates += [Path("/opt/aktivco/rtpkcs11ecp/x86_64") / linux]
@@ -619,6 +698,16 @@ def _command(module: str, result: Path) -> list[str]:
     ]
 
 
+def _op_command() -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--vendor-token-op"]
+    return [
+        sys.executable,
+        str(Path(__file__).resolve().parent.parent / "app.py"),
+        "--vendor-token-op",
+    ]
+
+
 def inventory() -> dict:
     if not LOCK.acquire(blocking=False):
         return {"busy": True, "modules": [], "pcsc_readers": []}
@@ -656,6 +745,19 @@ def _is_retired_ecp2(model: str) -> bool:
     return "ecp 2.0" in low or "эцп 2.0" in low or "rutoken ecp 2" in low
 
 
+def _resolve_vendor(mod_vendor: str, tok: dict) -> str:
+    if mod_vendor != "OpenSC":
+        return mod_vendor
+    hay = " ".join(str(tok.get(k) or "") for k in ("manufacturer", "model", "label", "reader")).lower()
+    if "rutoken" in hay or "aktiv" in hay:
+        return "Rutoken"
+    if "jacarta" in hay or "aladdin" in hay:
+        return "JaCarta"
+    if "esmart" in hay or "isbc" in hay:
+        return "ESMART"
+    return "OpenSC"
+
+
 def build_records(inv: dict) -> list[dict]:
     """Convert vendor PKCS#11 inventory into KeyMelier TokenRecord state entries."""
     from keymelier_core.scanner import TokenRecord
@@ -663,23 +765,38 @@ def build_records(inv: dict) -> list[dict]:
     now = datetime.now(timezone.utc).isoformat()
     entries = []
     seen_ids: set[str] = set()
+    seen_physical: set[tuple[str, str, str]] = set()
     ok_vendors: set[str] = set()
     for mod in inv.get("modules") or []:
         if mod.get("status") != "ok":
             continue
         mod_id = mod["id"]
-        vendor = mod["vendor"]
-        ok_vendors.add(vendor)
+        mod_vendor = mod["vendor"]
+        if mod_vendor != "OpenSC":
+            ok_vendors.add(mod_vendor)
         for idx, tok in enumerate(mod.get("tokens") or [], 1):
-            serial = tok.get("serial") or f"{mod_id}-{idx}"
+            resolved_vendor = _resolve_vendor(mod_vendor, tok)
+            ok_vendors.add(resolved_vendor)
+            raw_serial = (tok.get("serial") or "").strip()
+            reader_raw = (tok.get("reader") or "").strip()
+            phys_keys: list[tuple[str, str, str]] = []
+            if raw_serial:
+                phys_keys.append(("serial", resolved_vendor.lower(), raw_serial.lower()))
+            if reader_raw:
+                phys_keys.append(("reader", resolved_vendor.lower(), reader_raw.lower()))
+            if any(pk in seen_physical for pk in phys_keys):
+                continue
+            serial = raw_serial or f"{mod_id}-{idx}"
             tok_id = f"pkcs11-{mod_id}-{serial.lower()}"
             if tok_id in seen_ids:
                 continue
             seen_ids.add(tok_id)
-            model = tok.get("model") or tok.get("label") or f"{vendor} PKCS#11"
+            for pk in phys_keys:
+                seen_physical.add(pk)
+            model = tok.get("model") or tok.get("label") or f"{resolved_vendor} PKCS#11"
             certs = (tok.get("certificates") or {}).get("items") or []
             pin_flags = tok.get("pin_flags") or []
-            retired_ecp2 = vendor == "Rutoken" and _is_retired_ecp2(model)
+            retired_ecp2 = resolved_vendor == "Rutoken" and _is_retired_ecp2(model)
             has_expired = any(c.get("expired") for c in certs)
             has_pin_warn = any(f in WARN_PIN_FLAGS for f in pin_flags)
             status = "WARNING" if (retired_ecp2 or has_expired or has_pin_warn) else "OK"
@@ -687,11 +804,11 @@ def build_records(inv: dict) -> list[dict]:
             hw = tok.get("hardware") or "—"
             info = {
                 "module_id": mod_id,
-                "vendor": vendor,
+                "vendor": resolved_vendor,
                 "library": mod.get("library"),
                 "cryptoki": mod.get("cryptoki"),
                 "description": mod.get("description"),
-                "reader": tok.get("reader") or "",
+                "reader": reader_raw,
                 "label": tok.get("label") or "",
                 "model": model,
                 "hardware": hw,
@@ -711,13 +828,14 @@ def build_records(inv: dict) -> list[dict]:
                 "expired_certificates": sum(1 for c in certs if c.get("expired")),
                 "expiring_certificates": sum(1 for c in certs if c.get("expires_soon")),
                 "retired_ecp2": retired_ecp2,
+                "default_pins": DEFAULT_PINS.get(resolved_vendor),
             }
             record = TokenRecord(
                 id=tok_id,
                 path=f"pkcs11://{mod_id}/{serial}",
                 product_name=model,
                 serial_number=serial,
-                manufacturer=VENDOR_MANUFACTURERS.get(vendor, tok.get("manufacturer") or vendor),
+                manufacturer=VENDOR_MANUFACTURERS.get(resolved_vendor, tok.get("manufacturer") or resolved_vendor),
                 aaguid="00000000-0000-0000-0000-000000000000",
                 fido2_versions=[f"PKCS#11 {mod.get('cryptoki') or '2.40'}"],
                 extensions=["ГОСТ ТК 26"] if info["has_gost"] else ["PKI"],
@@ -727,7 +845,7 @@ def build_records(inv: dict) -> list[dict]:
                 firmware_version_raw=None,
                 firmware_version_str=f"{fw} (HW {hw})",
                 first_seen=now,
-                form_factor=VENDOR_FORM_FACTORS.get(vendor, "token-rutoken"),
+                form_factor=VENDOR_FORM_FACTORS.get(resolved_vendor, "token-rutoken"),
                 min_pin_length=tok.get("min_pin") or 4,
                 security_status=status,
                 serial_source="pkcs11",
@@ -740,6 +858,8 @@ def build_records(inv: dict) -> list[dict]:
         vendor = rdr.get("vendor")
         reader_name = (rdr.get("reader") or "").strip()
         if not reader_name or vendor not in VENDOR_MANUFACTURERS or vendor in ok_vendors:
+            continue
+        if ("reader", vendor.lower(), reader_name.lower()) in seen_physical:
             continue
         digest = sha1(reader_name.encode("utf-8")).hexdigest()[:10]
         tok_id = f"pcsc-{vendor.lower()}-{digest}"
@@ -764,6 +884,7 @@ def build_records(inv: dict) -> list[dict]:
             "expired_certificates": 0,
             "expiring_certificates": 0,
             "retired_ecp2": False,
+            "default_pins": DEFAULT_PINS.get(vendor),
         }
         record = TokenRecord(
             id=tok_id,
@@ -789,3 +910,463 @@ def build_records(inv: dict) -> list[dict]:
         )
         entries.append({"record": record, "info": info, "certificates": []})
     return entries
+
+
+# ── PKCS#11 management operations (isolated worker via stdin/stdout) ─────────
+
+_CKR_ERRORS = {
+    0x000000A0: ("pin_invalid", "Неверный PIN-код."),
+    0x000000A1: ("pin_invalid", "Неверный PIN-код."),
+    0x000000A2: ("invalid_input", "Недопустимая длина PIN-кода."),
+    0x000000A3: ("pin_expired", "Срок действия PIN истёк — требуется смена."),
+    0x000000A4: ("pin_locked", "PIN-код заблокирован. Разблокируйте через PIN администратора (SO)."),
+    0x000000E0: ("not_found", "Токен отключён."),
+    0x000000E2: ("unsupported", "Токен защищён от записи."),
+    0x00000070: ("unsupported", "Токен не поддерживает выбранный алгоритм."),
+    0x00000054: ("unsupported", "Операция не поддерживается модулем PKCS#11."),
+    0x00000101: ("pin_required", "Требуется вход по PIN."),
+}
+
+_OBJ_CLASS_MAP = {
+    "data": 0x00000000,
+    "certificate": 0x00000001,
+    "public_key": 0x00000002,
+    "private_key": 0x00000003,
+}
+_OBJ_CLASS_NAMES = {v: k for k, v in _OBJ_CLASS_MAP.items()}
+_KEY_TYPE_NAMES = {
+    0x00000000: "RSA",
+    0x00000003: "EC",
+    0x00000030: "ГОСТ Р 34.10-2001",
+    0x00000040: "ГОСТ Р 34.10-2012 (256)",
+    0x00000041: "ГОСТ Р 34.10-2012 (512)",
+}
+_EC_P256_OID_DER = bytes([0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07])
+_GOST256_PARAM_DER = bytes([0x06, 0x07, 0x2A, 0x85, 0x03, 0x02, 0x02, 0x23, 0x01])
+_GOST512_PARAM_DER = bytes([0x06, 0x09, 0x2A, 0x85, 0x03, 0x07, 0x01, 0x02, 0x01, 0x02, 0x01])
+
+
+def _attr_ulong(attr_type: int, value: int):
+    buf = U(value)
+    return Attribute(attr_type, C.cast(C.byref(buf), C.c_void_p), C.sizeof(U)), buf
+
+
+def _attr_bool(attr_type: int, value: bool):
+    buf = B(1 if value else 0)
+    return Attribute(attr_type, C.cast(C.byref(buf), C.c_void_p), 1), buf
+
+
+def _attr_bytes(attr_type: int, data: bytes):
+    buf = C.create_string_buffer(data, len(data)) if data else (B * 1)()
+    return Attribute(attr_type, C.cast(buf, C.c_void_p) if data else None, len(data)), buf
+
+
+def _build_template(items: list[tuple[Attribute, object]]):
+    arr = (Attribute * len(items))(*[a for a, _ in items])
+    keep = [b for _, b in items]
+    return arr, len(items), keep
+
+
+def _opt_attr_bytes(get_attr, session, obj, attr_type: int, max_len: int) -> bytes | None:
+    try:
+        return _attribute(get_attr, session, obj, attr_type, max_len)
+    except ProbeError:
+        return None
+
+
+def _opt_attr_ulong(get_attr, session, obj, attr_type: int) -> int | None:
+    raw = _opt_attr_bytes(get_attr, session, obj, attr_type, C.sizeof(U))
+    if raw is None or len(raw) != C.sizeof(U):
+        return None
+    return U.from_buffer_copy(raw).value
+
+
+def _opt_attr_bool(get_attr, session, obj, attr_type: int) -> bool | None:
+    raw = _opt_attr_bytes(get_attr, session, obj, attr_type, 1)
+    return bool(raw[0]) if raw else None
+
+
+def _find_slot(funcs, serial: str, reader: str) -> int:
+    slots_fn = _bind(funcs, "GetSlotList", B, C.POINTER(U), C.POINTER(U))
+    slotinfo_fn = _bind(funcs, "GetSlotInfo", U, C.POINTER(SlotInfo))
+    tokeninfo_fn = _bind(funcs, "GetTokenInfo", U, C.POINTER(TokenInfo))
+    want_serial = (serial or "").strip().lower()
+    want_reader = (reader or "").strip().lower()
+    fallback = None
+    for slot in _list(slots_fn, 1):
+        si, ti = SlotInfo(), TokenInfo()
+        try:
+            _check(slotinfo_fn(slot, C.byref(si)))
+            _check(tokeninfo_fn(slot, C.byref(ti)))
+        except ProbeError:
+            continue
+        cur_serial = _string(ti.serial).lower()
+        cur_reader = _string(si.description).lower()
+        if want_serial and cur_serial == want_serial:
+            return slot
+        if want_reader and cur_reader == want_reader:
+            fallback = slot
+    if fallback is not None:
+        return fallback
+    raise ProbeError("not_found", rv=0x000000E0)
+
+
+def _pin_bytes(pin: str) -> tuple[C.Array, int]:
+    raw = str(pin).encode("utf-8")
+    if not 1 <= len(raw) <= 128:
+        raise ProbeError("invalid_input", rv=0x000000A2)
+    buf = (B * len(raw)).from_buffer_copy(raw)
+    return buf, len(raw)
+
+
+def _find_matching_objects(funcs, session: int, tpl_items: list[tuple[Attribute, object]], limit: int = 128) -> list[int]:
+    find_init = _bind(funcs, "FindObjectsInit", U, C.POINTER(Attribute), U)
+    find_objs = _bind(funcs, "FindObjects", U, C.POINTER(U), U, C.POINTER(U))
+    find_final = _bind(funcs, "FindObjectsFinal", U)
+    if tpl_items:
+        tpl, count, _keep = _build_template(tpl_items)
+        _check(find_init(session, tpl, count))
+    else:
+        _check(find_init(session, None, 0))
+    try:
+        handles = (U * limit)()
+        found = U()
+        _check(find_objs(session, handles, limit, C.byref(found)))
+        return list(handles[: found.value])
+    finally:
+        find_final(session)
+
+
+def execute_operation(path: Path, req: dict) -> dict:
+    """Execute a single PKCS#11 management operation on a resolved library path."""
+    op = str(req.get("op") or "")
+    lib = C.CDLL(str(path), **({"winmode": 0x900} if sys.platform == "win32" else {}))
+    get_list = lib.C_GetFunctionList
+    get_list.argtypes = [C.POINTER(C.POINTER(FunctionList))]
+    get_list.restype = U
+    table = C.POINTER(FunctionList)()
+    _check(get_list(C.byref(table)))
+    if not table or table.contents.version.major not in (2, 3):
+        raise ProbeError("unsupported_abi")
+    funcs = table.contents
+    initialize = _bind(funcs, "Initialize", C.c_void_p)
+    finalize = _bind(funcs, "Finalize", C.c_void_p)
+    rv = initialize(None)
+    if rv != 0x191:
+        _check(rv)
+    try:
+        slot = _find_slot(funcs, req.get("serial") or "", req.get("reader") or "")
+        open_session = _bind(funcs, "OpenSession", U, U, C.c_void_p, C.c_void_p, C.POINTER(U))
+        close_session = _bind(funcs, "CloseSession", U)
+        login = _bind(funcs, "Login", U, U, C.POINTER(B), U)
+        logout = _bind(funcs, "Logout", U)
+
+        if op == "init_token":
+            so_buf, so_len = _pin_bytes(req.get("so_pin") or "")
+            label_raw = (str(req.get("label") or "KeyMelier").encode("utf-8")[:32]).ljust(32, b" ")
+            label_buf = (B * 32).from_buffer_copy(label_raw)
+            init_token = _bind(funcs, "InitToken", U, C.POINTER(B), U, C.POINTER(B))
+            _check(init_token(slot, so_buf, so_len, label_buf))
+            new_user_pin = req.get("new_user_pin") or ""
+            if new_user_pin:
+                up_buf, up_len = _pin_bytes(new_user_pin)
+                init_pin = _bind(funcs, "InitPIN", U, C.POINTER(B), U)
+                session = U()
+                _check(open_session(slot, 0x00000006, None, None, C.byref(session)))  # SERIAL | RW
+                logged_in = False
+                try:
+                    _check(login(session.value, 0, so_buf, so_len))  # CKU_SO
+                    logged_in = True
+                    _check(init_pin(session.value, up_buf, up_len))
+                finally:
+                    if logged_in:
+                        logout(session.value)
+                    close_session(session.value)
+            return {"ok": True, "op": op, "label": label_raw.decode("utf-8", errors="replace").strip()}
+
+        rw = op in {"change_pin", "unblock_pin", "generate_keypair", "import_cert", "delete_object"}
+        flags = 0x00000006 if rw else 0x00000004
+        session = U()
+        _check(open_session(slot, flags, None, None, C.byref(session)))
+        sid = session.value
+        logged_in = False
+        try:
+            if op == "change_pin":
+                role = "so" if req.get("role") == "so" else "user"
+                cur_buf, cur_len = _pin_bytes(req.get("current_pin") or "")
+                new_buf, new_len = _pin_bytes(req.get("new_pin") or "")
+                set_pin = _bind(funcs, "SetPIN", U, C.POINTER(B), U, C.POINTER(B), U)
+                _check(login(sid, 0 if role == "so" else 1, cur_buf, cur_len))
+                logged_in = True
+                _check(set_pin(sid, cur_buf, cur_len, new_buf, new_len))
+                return {"ok": True, "op": op, "role": role}
+
+            if op == "unblock_pin":
+                so_buf, so_len = _pin_bytes(req.get("so_pin") or "")
+                new_buf, new_len = _pin_bytes(req.get("new_user_pin") or "")
+                init_pin = _bind(funcs, "InitPIN", U, C.POINTER(B), U)
+                _check(login(sid, 0, so_buf, so_len))
+                logged_in = True
+                _check(init_pin(sid, new_buf, new_len))
+                return {"ok": True, "op": op}
+
+            # User-role operations
+            pin_buf, pin_len = _pin_bytes(req.get("pin") or "")
+            _check(login(sid, 1, pin_buf, pin_len))  # CKU_USER
+            logged_in = True
+
+            if op == "list_objects":
+                get_attr = _bind(funcs, "GetAttributeValue", U, U, C.POINTER(Attribute), U)
+                objs = _find_matching_objects(funcs, sid, [], limit=128)
+                out_items = []
+                for idx, obj in enumerate(objs, 1):
+                    cls_val = _opt_attr_ulong(get_attr, sid, obj, 0x00000000)  # CKA_CLASS
+                    cls_name = _OBJ_CLASS_NAMES.get(cls_val, f"0x{cls_val:08X}" if cls_val is not None else "unknown")
+                    raw_label = _opt_attr_bytes(get_attr, sid, obj, 0x00000003, 256)  # CKA_LABEL
+                    raw_id = _opt_attr_bytes(get_attr, sid, obj, 0x00000102, 128)  # CKA_ID
+                    item = {
+                        "class": cls_name,
+                        "label": _string(raw_label) if raw_label else "",
+                        "cka_id": raw_id.hex().upper() if raw_id else "",
+                    }
+                    if cls_name in ("public_key", "private_key"):
+                        kt = _opt_attr_ulong(get_attr, sid, obj, 0x00000100)  # CKA_KEY_TYPE
+                        item["key_type"] = _KEY_TYPE_NAMES.get(kt, f"0x{kt:08X}" if kt is not None else "—")
+                        item["can_sign"] = _opt_attr_bool(get_attr, sid, obj, 0x00000108)  # CKA_SIGN
+                        item["extractable"] = _opt_attr_bool(get_attr, sid, obj, 0x00000162)  # CKA_EXTRACTABLE
+                        bits = _opt_attr_ulong(get_attr, sid, obj, 0x00000121)  # CKA_MODULUS_BITS
+                        if bits:
+                            item["bits"] = bits
+                    elif cls_name == "certificate":
+                        # Only public X.509 certificate value; never request CKA_VALUE on private keys.
+                        der = _opt_attr_bytes(get_attr, sid, obj, 0x00000011, 65536)
+                        if der:
+                            try:
+                                parsed = _parse_der_cert(der, f"pkcs11-obj-{idx}", item["label"])
+                                item["subject"] = parsed["subject"]
+                                item["issuer"] = parsed["issuer"]
+                                item["algorithm"] = parsed["algorithm"]
+                                item["not_after"] = parsed["not_after"]
+                                item["expired"] = parsed["expired"]
+                                item["kep"] = parsed["kep"]
+                                item["sha256"] = parsed["sha256"]
+                            except Exception:
+                                pass
+                    out_items.append(item)
+                return {"ok": True, "op": op, "objects": out_items}
+
+            if op == "generate_keypair":
+                algorithm = str(req.get("algorithm") or "RSA-2048")
+                label = str(req.get("label") or f"KeyMelier-{algorithm}")[:64]
+                cka_id = secrets.token_bytes(8)
+                label_bytes = label.encode("utf-8")
+                gen_kp = _bind(
+                    funcs, "GenerateKeyPair",
+                    U, C.POINTER(Mechanism), C.POINTER(Attribute), U,
+                    C.POINTER(Attribute), U, C.POINTER(U), C.POINTER(U),
+                )
+                pub_items = [
+                    _attr_bool(0x00000001, True),        # CKA_TOKEN
+                    _attr_bool(0x0000010A, True),        # CKA_VERIFY
+                    _attr_bytes(0x00000003, label_bytes),  # CKA_LABEL
+                    _attr_bytes(0x00000102, cka_id),     # CKA_ID
+                ]
+                priv_items = [
+                    _attr_bool(0x00000001, True),        # CKA_TOKEN
+                    _attr_bool(0x00000002, True),        # CKA_PRIVATE
+                    _attr_bool(0x00000103, True),        # CKA_SENSITIVE
+                    _attr_bool(0x00000162, False),       # CKA_EXTRACTABLE
+                    _attr_bool(0x00000108, True),        # CKA_SIGN
+                    _attr_bytes(0x00000003, label_bytes),
+                    _attr_bytes(0x00000102, cka_id),
+                ]
+                if algorithm == "RSA-2048":
+                    mech = Mechanism(0x00000000, None, 0)  # CKM_RSA_PKCS_KEY_PAIR_GEN
+                    pub_items.append(_attr_ulong(0x00000121, 2048))  # CKA_MODULUS_BITS
+                    pub_items.append(_attr_bytes(0x00000122, bytes([0x01, 0x00, 0x01])))  # CKA_PUBLIC_EXPONENT
+                elif algorithm == "EC-P256":
+                    mech = Mechanism(0x00001040, None, 0)  # CKM_EC_KEY_PAIR_GEN
+                    pub_items.append(_attr_bytes(0x00000180, _EC_P256_OID_DER))  # CKA_EC_PARAMS
+                elif algorithm == "GOST-2012-256":
+                    mech = Mechanism(0x00001200, None, 0)  # CKM_GOSTR3410_KEY_PAIR_GEN
+                    pub_items.append(_attr_bytes(0x00000250, _GOST256_PARAM_DER))  # CKA_GOSTR3410_PARAMS
+                elif algorithm == "GOST-2012-512":
+                    mech = Mechanism(0xD4321006, None, 0)  # CKM_GOSTR3410_512_KEY_PAIR_GEN
+                    pub_items.append(_attr_bytes(0x00000250, _GOST512_PARAM_DER))
+                else:
+                    raise ProbeError("unsupported", rv=0x00000070)
+                pub_tpl, pub_n, _k1 = _build_template(pub_items)
+                priv_tpl, priv_n, _k2 = _build_template(priv_items)
+                pub_h, priv_h = U(), U()
+                _check(gen_kp(sid, C.byref(mech), pub_tpl, pub_n, priv_tpl, priv_n, C.byref(pub_h), C.byref(priv_h)))
+                return {"ok": True, "op": op, "algorithm": algorithm, "label": label, "cka_id": cka_id.hex().upper()}
+
+            if op == "import_cert":
+                from cryptography import x509
+                from cryptography.hazmat.primitives.serialization import Encoding
+
+                pem_text = str(req.get("pem") or "").strip()
+                try:
+                    cert = x509.load_pem_x509_certificate(pem_text.encode("ascii"))
+                except Exception:
+                    raise ProbeError("invalid_cert") from None
+                der = cert.public_bytes(Encoding.DER)
+                subject_der = cert.subject.public_bytes()
+                label = (str(req.get("label") or "").strip() or _cert_cn(cert.subject))[:64]
+                cka_id_hex = re.sub(r"[^0-9a-fA-F]", "", str(req.get("cka_id") or ""))
+                cka_id = bytes.fromhex(cka_id_hex) if cka_id_hex and len(cka_id_hex) % 2 == 0 else secrets.token_bytes(8)
+                create_obj = _bind(funcs, "CreateObject", U, C.POINTER(Attribute), U, C.POINTER(U))
+                tpl, n, _k = _build_template([
+                    _attr_ulong(0x00000000, 0x00000001),  # CKO_CERTIFICATE
+                    _attr_ulong(0x00000080, 0x00000000),  # CKC_X_509
+                    _attr_bool(0x00000001, True),         # CKA_TOKEN
+                    _attr_bytes(0x00000011, der),         # CKA_VALUE
+                    _attr_bytes(0x00000101, subject_der),  # CKA_SUBJECT
+                    _attr_bytes(0x00000003, label.encode("utf-8")),
+                    _attr_bytes(0x00000102, cka_id),
+                ])
+                handle = U()
+                _check(create_obj(sid, tpl, n, C.byref(handle)))
+                return {"ok": True, "op": op, "label": label, "cka_id": cka_id.hex().upper()}
+
+            if op == "sign_test":
+                get_attr = _bind(funcs, "GetAttributeValue", U, U, C.POINTER(Attribute), U)
+                sign_init = _bind(funcs, "SignInit", U, C.POINTER(Mechanism), U)
+                sign_fn = _bind(funcs, "Sign", U, C.POINTER(B), U, C.POINTER(B), C.POINTER(U))
+                tpl_items = [_attr_ulong(0x00000000, 0x00000003)]  # CKO_PRIVATE_KEY
+                cka_id_hex = re.sub(r"[^0-9a-fA-F]", "", str(req.get("cka_id") or ""))
+                if cka_id_hex and len(cka_id_hex) % 2 == 0:
+                    tpl_items.append(_attr_bytes(0x00000102, bytes.fromhex(cka_id_hex)))
+                elif req.get("label"):
+                    tpl_items.append(_attr_bytes(0x00000003, str(req["label"]).encode("utf-8")))
+                objs = _find_matching_objects(funcs, sid, tpl_items, limit=4)
+                if not objs:
+                    raise ProbeError("not_found", rv=0x000000E0)
+                key_h = objs[0]
+                kt = _opt_attr_ulong(get_attr, sid, key_h, 0x00000100)
+                if kt == 0x00000000:
+                    candidates = [(0x00000040, b"KeyMelier-PKCS11-SelfTest"), (0x00000001, sha256(b"KeyMelier-PKCS11-SelfTest").digest())]
+                elif kt == 0x00000003:
+                    candidates = [(0x00001044, b"KeyMelier-PKCS11-SelfTest"), (0x00001041, sha256(b"KeyMelier-PKCS11-SelfTest").digest())]
+                elif kt == 0x00000041:
+                    candidates = [(0xD4321008, b"KeyMelier-PKCS11-SelfTest"), (0xD4321007, sha256(b"KeyMelier-PKCS11-SelfTest").digest())]
+                else:
+                    candidates = [(0xD4321009, b"KeyMelier-PKCS11-SelfTest"), (0x00001201, sha256(b"KeyMelier-PKCS11-SelfTest").digest())]
+                last_err: ProbeError | None = None
+                for mech_code, data in candidates:
+                    mech = Mechanism(mech_code, None, 0)
+                    rv_init = sign_init(sid, C.byref(mech), key_h)
+                    if rv_init != 0:
+                        last_err = ProbeError(f"0x{rv_init:08X}", rv=rv_init)
+                        continue
+                    data_buf = (B * len(data)).from_buffer_copy(data)
+                    sig_len = U()
+                    _check(sign_fn(sid, data_buf, len(data), None, C.byref(sig_len)))
+                    if not 0 < sig_len.value <= 4096:
+                        raise ProbeError("sig_len")
+                    sig_buf = (B * sig_len.value)()
+                    _check(sign_fn(sid, data_buf, len(data), sig_buf, C.byref(sig_len)))
+                    sig_bytes = bytes(sig_buf[: sig_len.value])
+                    return {
+                        "ok": True,
+                        "op": op,
+                        "mechanism": decode_mechanism(mech_code),
+                        "signature_len": len(sig_bytes),
+                        "signature_preview": sig_bytes.hex().upper()[:32],
+                    }
+                raise last_err or ProbeError("unsupported", rv=0x00000070)
+
+            if op == "delete_object":
+                obj_class = str(req.get("obj_class") or "")
+                if obj_class not in _OBJ_CLASS_MAP:
+                    raise ProbeError("invalid_input")
+                tpl_items = [_attr_ulong(0x00000000, _OBJ_CLASS_MAP[obj_class])]
+                cka_id_hex = re.sub(r"[^0-9a-fA-F]", "", str(req.get("cka_id") or ""))
+                if cka_id_hex and len(cka_id_hex) % 2 == 0:
+                    tpl_items.append(_attr_bytes(0x00000102, bytes.fromhex(cka_id_hex)))
+                elif req.get("label"):
+                    tpl_items.append(_attr_bytes(0x00000003, str(req["label"]).encode("utf-8")))
+                else:
+                    raise ProbeError("invalid_input")
+                objs = _find_matching_objects(funcs, sid, tpl_items, limit=4)
+                if not objs:
+                    raise ProbeError("not_found", rv=0x000000E0)
+                destroy = _bind(funcs, "DestroyObject", U, U)
+                _check(destroy(sid, objs[0]))
+                return {"ok": True, "op": op, "deleted": 1}
+
+            raise ProbeError("unsupported", rv=0x00000054)
+        finally:
+            if logged_in:
+                logout(sid)
+            close_session(sid)
+    finally:
+        if rv == 0:
+            finalize(None)
+
+
+def _error_payload(err: Exception) -> dict:
+    if isinstance(err, ProbeError):
+        if err.rv in _CKR_ERRORS:
+            code, msg = _CKR_ERRORS[err.rv]
+            return {"ok": False, "code": code, "error": msg}
+        if err.code == "invalid_cert":
+            return {"ok": False, "code": "invalid_input", "error": "Некорректный формат PEM-сертификата."}
+        if err.code == "not_found":
+            return {"ok": False, "code": "not_found", "error": "Токен или объект не найден."}
+        return {"ok": False, "code": "error", "error": f"Ошибка PKCS#11 ({err.code})."}
+    return {"ok": False, "code": "error", "error": "Операция PKCS#11 не выполнена."}
+
+
+def op_worker() -> None:
+    """Isolated worker for PKCS#11 management ops; reads JSON request from stdin, writes JSON to stdout."""
+    try:
+        raw_in = sys.stdin.buffer.read(MAX_RESULT)
+        req = json.loads(raw_in.decode("utf-8"))
+        module = str(req.get("module_id") or "")
+        if module not in MODULES:
+            out = {"ok": False, "code": "invalid_input", "error": "Неизвестный модуль PKCS#11."}
+        else:
+            path = module_path(module)
+            if path is None:
+                out = {"ok": False, "code": "not_found", "error": "Библиотека PKCS#11 не установлена."}
+            else:
+                out = execute_operation(path, req)
+    except Exception as e:
+        out = _error_payload(e)
+    sys.stdout.buffer.write(json.dumps(out, ensure_ascii=True).encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+def run_operation(module_id: str, serial: str, reader: str, op: str, payload: dict) -> dict:
+    """Run a PKCS#11 management operation in an isolated subprocess without secrets in argv or disk."""
+    from keymelier_core.pin import PinError
+
+    if module_id not in MODULES:
+        raise PinError("Неизвестный модуль PKCS#11.", "invalid_input")
+    req = {"module_id": module_id, "serial": serial, "reader": reader, "op": op, **(payload or {})}
+    raw_in = json.dumps(req, ensure_ascii=True).encode("utf-8")
+    with LOCK:
+        try:
+            proc = subprocess.run(
+                _op_command(),
+                input=raw_in,
+                capture_output=True,
+                timeout=30,
+                **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}),
+            )
+        except subprocess.TimeoutExpired:
+            raise PinError("Превышено время ожидания ответа от токена.", "busy", status=409) from None
+        except OSError:
+            raise PinError("Не удалось запустить рабочий процесс PKCS#11.", "error", status=500) from None
+    if len(proc.stdout) > MAX_RESULT or not proc.stdout:
+        raise PinError("Операция PKCS#11 не вернула результат.", "error", status=500)
+    try:
+        res = json.loads(proc.stdout.decode("utf-8"))
+    except ValueError:
+        raise PinError("Некорректный ответ рабочего процесса PKCS#11.", "error", status=500) from None
+    if not res.get("ok"):
+        code = res.get("code") or "error"
+        status = 404 if code == "not_found" else 400 if code in ("invalid_input", "pin_invalid", "pin_locked", "pin_expired", "pin_required", "unsupported") else 500
+        raise PinError(res.get("error") or "Операция PKCS#11 не выполнена.", code, status=status)
+    return res

@@ -67,6 +67,7 @@ function renderPiv() {
   const st = pivState;
   if (!st) return el.replaceChildren(loadingNode());
   if (st.error) return el.replaceChildren(retryErrorNode(st.error));
+  if (st.pkcs11 && typeof renderPkcs11Manager === 'function') { renderPkcs11Manager(el, st); return; }
   if (st.platform) { renderPlatformCerts(el, st); return; }
   const parts = [];
   if (pivForm) parts.push(pivFormNode(st));
@@ -126,6 +127,7 @@ function renderPiv() {
 
 async function loadPiv(token) {
   pivState = null; pivError = null; pivForm = null; pivConfirmReset = false;
+  if (typeof resetPkcs11Ui === 'function') resetPkcs11Ui();
   renderPiv();
   try {
     const st = await call('piv', { token_id: token.id });

@@ -274,6 +274,26 @@ class KeyService:
         except Exception as e:
             logger.warning("PKCS#11 vendor token init failed (%s)", type(e).__name__)
 
+    def _pkcs11_record(self, token_id: str):
+        lock = getattr(self, "_pkcs11_lock", None)
+        if lock is None:
+            st = getattr(self, "_pkcs11_tokens", {}).get(token_id)
+            return st["record"] if st else None
+        with lock:
+            st = self._pkcs11_tokens.get(token_id)
+            return st["record"] if st else None
+
+    def _pkcs11_target(self, token_id: str) -> tuple[dict, str, str, str]:
+        with self._pkcs11_lock:
+            state = self._pkcs11_tokens.get(token_id)
+        if not state:
+            raise DeviceNotFound(token_id)
+        info = state["info"]
+        module_id = info.get("module_id")
+        if not module_id or info.get("middleware") == "missing":
+            raise PinError("Библиотека PKCS#11 не установлена. Откройте Настройки → Центр драйверов.", "unsupported", status=400)
+        return state, module_id, state["record"].serial_number or "", info.get("reader") or ""
+
     def vendor_token_inventory(self) -> dict:
         """Read-only inventory of installed Rutoken, JaCarta and ESMART PKCS#11 modules."""
         from keymelier_core import vendor_tokens
@@ -282,6 +302,115 @@ class KeyService:
         if not inv.get("busy"):
             self._apply_pkcs11_inventory(inv)
         return {**inv, "enabled": self._pkcs11_enabled()}
+
+    def vendor_driver_status(self) -> dict:
+        from keymelier_core import vendor_drivers
+
+        return vendor_drivers.driver_capabilities()
+
+    def vendor_driver_install(self, target: str) -> dict:
+        from keymelier_core import vendor_drivers
+
+        res = vendor_drivers.install_driver(target)
+        if res.get("status") == "installed":
+            self.vendor_token_inventory()
+        return res
+
+    def pkcs11_objects(self, token_id: str, pin: str) -> dict:
+        from keymelier_core import vendor_tokens
+
+        _state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        return vendor_tokens.run_operation(mod_id, serial, reader, "list_objects", {"pin": pin})
+
+    def pkcs11_change_pin(self, token_id: str, role: str, current_pin: str, new_pin: str) -> dict:
+        from keymelier_core import vendor_tokens
+
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        role_norm = "so" if role == "so" else "user"
+        vendor_tokens.run_operation(
+            mod_id, serial, reader, "change_pin",
+            {"role": role_norm, "current_pin": current_pin, "new_pin": new_pin},
+        )
+        self._log(state["record"], f"pkcs11_{role_norm}_pin_changed")
+        self.vendor_token_inventory()
+        return self.piv(token_id)
+
+    def pkcs11_unblock_pin(self, token_id: str, so_pin: str, new_user_pin: str) -> dict:
+        from keymelier_core import vendor_tokens
+
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        vendor_tokens.run_operation(
+            mod_id, serial, reader, "unblock_pin",
+            {"so_pin": so_pin, "new_user_pin": new_user_pin},
+        )
+        self._log(state["record"], "pkcs11_pin_unblocked")
+        self.vendor_token_inventory()
+        return self.piv(token_id)
+
+    def pkcs11_generate_keypair(self, token_id: str, pin: str, algorithm: str, label: str = "") -> dict:
+        from keymelier_core import vendor_tokens
+
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        res = vendor_tokens.run_operation(
+            mod_id, serial, reader, "generate_keypair",
+            {"pin": pin, "algorithm": algorithm, "label": label},
+        )
+        self._log(state["record"], "pkcs11_keypair_generated", algorithm=algorithm)
+        self.vendor_token_inventory()
+        return {**self.piv(token_id), "generated": res}
+
+    def pkcs11_import_cert(self, token_id: str, pin: str, pem: str, label: str = "", cka_id: str = "") -> dict:
+        from keymelier_core import vendor_tokens
+
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        res = vendor_tokens.run_operation(
+            mod_id, serial, reader, "import_cert",
+            {"pin": pin, "pem": pem, "label": label, "cka_id": cka_id},
+        )
+        self._log(state["record"], "pkcs11_cert_imported")
+        self.vendor_token_inventory()
+        return {**self.piv(token_id), "imported": res}
+
+    def pkcs11_sign_test(self, token_id: str, pin: str, cka_id: str = "", label: str = "") -> dict:
+        from keymelier_core import vendor_tokens
+
+        _state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        return vendor_tokens.run_operation(
+            mod_id, serial, reader, "sign_test",
+            {"pin": pin, "cka_id": cka_id, "label": label},
+        )
+
+    def pkcs11_delete_object(
+        self, token_id: str, pin: str, obj_class: str, cka_id: str = "", label: str = "", confirm: bool = False,
+    ) -> dict:
+        from keymelier_core import vendor_tokens
+
+        if confirm is not True:
+            raise PinError("Требуется подтверждение удаления объекта.", "invalid_input")
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        vendor_tokens.run_operation(
+            mod_id, serial, reader, "delete_object",
+            {"pin": pin, "obj_class": obj_class, "cka_id": cka_id, "label": label},
+        )
+        self._log(state["record"], "pkcs11_object_deleted", obj_class=obj_class)
+        self.vendor_token_inventory()
+        return self.piv(token_id)
+
+    def pkcs11_init_token(
+        self, token_id: str, so_pin: str, label: str, new_user_pin: str = "", confirm: bool = False,
+    ) -> dict:
+        from keymelier_core import vendor_tokens
+
+        if confirm is not True:
+            raise PinError("Требуется подтверждение инициализации токена.", "invalid_input")
+        state, mod_id, serial, reader = self._pkcs11_target(token_id)
+        vendor_tokens.run_operation(
+            mod_id, serial, reader, "init_token",
+            {"so_pin": so_pin, "label": label, "new_user_pin": new_user_pin},
+        )
+        self._log(state["record"], "pkcs11_token_initialized")
+        self.vendor_token_inventory()
+        return self.piv(token_id)
 
     # ── OS Platform Store (Windows Hello / macOS Keychain / Linux) ───────────
 
@@ -1752,7 +1881,12 @@ class KeyService:
         if stateless():
             raise PinError("Exports are disabled in stateless mode.", "disabled")
         results = []
-        for record in self._scanner.get_all():
+        records = list(self._scanner.get_all())
+        lock = getattr(self, "_pkcs11_lock", None)
+        if lock is not None:
+            with lock:
+                records.extend(state["record"] for state in self._pkcs11_tokens.values())
+        for record in records:
             try:
                 path = self._exporter.export(record)
                 results.append({"serial": record.serial_number, "file": str(path)})

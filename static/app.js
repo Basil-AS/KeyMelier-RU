@@ -67,6 +67,7 @@ function escHtml(str) {
 }
 
 function showToast(message, type = 'info') {
+  if (!message || !String(message).trim()) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`;
   el.textContent = message;
@@ -230,8 +231,12 @@ function aaguidValueHtml(token) {
 }
 
 function renderAaguid(token) {
+  const box = $('key-aaguid');
+  const hide = !!(token.is_pkcs11 || token.is_platform);
+  box.classList.toggle('hidden', hide);
+  if (hide) { box.replaceChildren(); return; }
   const value = aaguidValue(token), label = t('aaguid.copy');
-  $('key-aaguid').replaceChildren(uiElement('span', {}, t('det.aaguid')),
+  box.replaceChildren(uiElement('span', {}, t('det.aaguid')),
     uiElement('code', {}, value || t('aaguid.unavailable')),
     uiElement('button', {type: 'button', class: 'btn-icon', 'data-copy-aaguid': value,
       title: label, 'aria-label': label, disabled: !value}, iconNode('copy', 14)));
@@ -433,7 +438,7 @@ function renderKeyView(token) {
   }
 
   $('touch-banner').classList.toggle('hidden', !!token.attestation || !!token.offline || !!token.is_platform || !!token.is_pkcs11);
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('hidden', !tabAllowed(token, b.dataset.tab)));
+  document.querySelectorAll('.tab[data-tab]').forEach(b => b.classList.toggle('hidden', !tabAllowed(token, b.dataset.tab)));
   if (!tabAllowed(token, activeTab)) switchTab('overview');
   syncTabMore();
 
@@ -1110,6 +1115,37 @@ function renderDetails(token) {
   const firstSeenLabel = token.offline ? t('hist.lastSeen') : t('det.firstSeen');
   const firstSeenValue = token.offline ? token.last_seen : token.first_seen;
   const kInfo = token.is_pkcs11 ? (token.pkcs11_info || {}) : null;
+  if (token.is_pkcs11) {
+    const kvNodes = rows => rows.flatMap(([k, v]) => [uiElement('dt', {}, k), uiElement('dd', {}, v ?? '—')]);
+    $('det-identity').replaceChildren(...kvNodes([
+      [t('det.manufacturer'), token.manufacturer],
+      [t('det.product'), token.product_name || '—'],
+      [t('det.serial'), token.serial_number || t('det.serialNone')],
+      ...(token.form_factor ? [[t('det.formFactor'), t(`ff.${token.form_factor}`)]] : []),
+      ...(kInfo?.reader ? [[t('vendor.readers'), kInfo.reader]] : []),
+      [t('det.firmware'), token.firmware_version_str || t('unknown')],
+      [firstSeenLabel, firstSeenValue ? new Date(firstSeenValue).toLocaleString(LANG) : '—'],
+    ]));
+    const opts = token.options || {};
+    const keys = Object.keys(opts).sort();
+    $('det-options').replaceChildren(...(keys.length
+      ? keys.map(k => uiElement('span', { class: `pill ${opts[k] ? 'on' : ''}` }, `${opts[k] ? '✓' : '–'} ${k}`))
+      : [uiElement('span', { class: 'muted' }, t('det.noOptions'))]));
+    const pinRange = kInfo?.min_pin != null || kInfo?.max_pin != null
+      ? `${kInfo.min_pin ?? '—'}–${kInfo.max_pin ?? '—'}` : '—';
+    const mem = (kInfo?.total_private != null || kInfo?.total_public != null)
+      ? `${Math.round((kInfo.free_private ?? kInfo.free_public ?? 0) / 1024)} / ${Math.round((kInfo.total_private ?? kInfo.total_public ?? 0) / 1024)} KB`
+      : '—';
+    $('det-protocols').replaceChildren(...kvNodes([
+      [t('vendor.mod'), kInfo?.module_id ? `${kInfo.module_id} (v${kInfo.library || '?'}, PKCS#11 ${kInfo.cryptoki || '2.40'})` : t('vendor.not_found')],
+      [t('det.extensions'), (token.extensions || []).join(', ') || '—'],
+      [t('vendor.pin'), (kInfo?.pin_flags || []).join(', ') || '—'],
+      ['PIN (min–max)', pinRange],
+      [t('vendor.mem'), mem],
+      ...(kInfo?.mechanisms?.length ? [[t('vendor.mech'), kInfo.mechanisms.join(', ')]] : []),
+    ]));
+    return;
+  }
   $('det-identity').innerHTML = buildKv([
     [t('det.manufacturer'), token.manufacturer],
     [t('det.product'), token.product_name || '—'],

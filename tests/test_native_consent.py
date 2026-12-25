@@ -101,7 +101,44 @@ class NativeConsentTests(unittest.TestCase):
             with self.subTest(method=method):
                 effect = Mock()
                 setattr(self.service, method, effect)
-                args = {'token_id': self.record.id} if method not in ('history_forget', 'sync_disable') else {'kid': 'synthetic', 'remove_file': True}
+                if method == 'vendor_driver_install':
+                    args = {'target': 'rutoken'}
+                elif method in ('history_forget', 'sync_disable'):
+                    args = {'kid': 'synthetic', 'remove_file': True}
+                else:
+                    args = {'token_id': self.record.id}
                 result = dispatch(self.service, method, args, authorize=self.consent.authorize)
                 self.assertEqual(result['code'], 'cancelled')
                 effect.assert_not_called()
+
+    def test_pkcs11_and_driver_install_consent_lookup_and_no_pin_leak(self):
+        p11_record = SimpleNamespace(
+            id='pkcs11-rutoken-ecp-4100abcd', path='pkcs11://rutoken-ecp/4100ABCD',
+            serial_number='4100ABCD', aaguid='00000000-0000-0000-0000-000000000000',
+            vendor_id=None, product_id=None, product_name='Rutoken ECP 3.0',
+        )
+        self.service._scanner.get.return_value = None
+        self.service._pkcs11_record = lambda tid: p11_record if tid == p11_record.id else None
+        self.service.pkcs11_change_pin = Mock(return_value={'ok': True})
+        self.service.vendor_driver_install = Mock(return_value={'status': 'launched'})
+        self.confirm.return_value = True
+
+        res = dispatch(
+            self.service, 'pkcs11_change_pin',
+            {'token_id': p11_record.id, 'role': 'user', 'current_pin': '12345678', 'new_pin': '87654321'},
+            authorize=self.consent.authorize,
+        )
+        self.assertTrue(res['ok'])
+        msg = self.confirm.call_args.args[1]
+        self.assertIn('4100ABCD', msg)
+        self.assertIn('user', msg)
+        self.assertNotIn('12345678', msg)
+        self.assertNotIn('87654321', msg)
+
+        res2 = dispatch(
+            self.service, 'vendor_driver_install',
+            {'target': 'rutoken'},
+            authorize=self.consent.authorize,
+        )
+        self.assertTrue(res2['ok'])
+        self.assertIn('rutoken', self.confirm.call_args.args[1])

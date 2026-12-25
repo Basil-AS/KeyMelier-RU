@@ -1269,6 +1269,9 @@ dl.kv dd.mono { font-family: var(--mono); font-size: 0.8rem; }
 .vendor-cmd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; }
 .vendor-cmd-os { color: var(--text-2); min-width: 165px; }
 .vendor-cmd-row code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); }
+.vendor-driver-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.vendor-pin-chips { margin: -2px 0 6px; }
+.vendor-pin-chip { font-size: 0.76rem; }
 .bk-table td.yes { color: var(--ok); font-weight: 700; }
 .bk-table td.no { color: var(--text-3); }
 .bk-table tr.single td:first-child { color: var(--warn); font-weight: 600; }
@@ -1575,7 +1578,7 @@ button.status-pill { border: none; font: inherit; cursor: pointer; }
 .key-actions { display: flex; gap: 8px; align-items: center; }
 .menu-wrap { position: relative; }
 .btn-more { min-width: 40px; padding-left: 10px; padding-right: 10px; }
-.menu-right { left: auto; right: 0; }
+.tab-more-menu.menu-right { position: absolute; top: calc(100% + 6px); left: auto; right: 0; }
 
 /* Overview: what is on the key first */
 .tile.primary .tile-value { font-size: 1.3rem; }

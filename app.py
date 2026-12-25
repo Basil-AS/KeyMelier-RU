@@ -417,6 +417,10 @@ def main():
         from keymelier_core.vendor_tokens import worker
         worker(sys.argv[2], sys.argv[3])
         return
+    if len(sys.argv) == 2 and sys.argv[1] == "--vendor-token-op":
+        from keymelier_core.vendor_tokens import op_worker
+        op_worker()
+        return
     from keymelier_core.version import FULL_VERSION
     logger.info("KeyMelier %s", FULL_VERSION)
     if "--stateless" in sys.argv:
