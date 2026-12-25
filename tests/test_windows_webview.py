@@ -56,13 +56,72 @@ class ProfileTests(unittest.TestCase):
 
     def test_elevated_fallback_uses_interactive_sid_when_desktop_sid_unavailable(self):
         fake_k32 = type("K32", (), {"GetCurrentProcess": staticmethod(lambda: 1)})()
-        fake_windll = type("WD", (), {"kernel32": fake_k32})()
-        with patch.object(w.ctypes, "windll", fake_windll, create=True), \
+        fake_api = type("API", (), {"kernel32": fake_k32})()
+        with patch.object(w, "_api", return_value=fake_api), \
              patch.object(w, "_enable_debug_privilege"), \
              patch.object(w, "_process_sid", return_value="S-1-5-21-1-2-3-500"), \
              patch.object(w, "_desktop_sid", return_value=None), \
              patch.object(w, "_is_elevated", return_value=True):
             self.assertEqual(w._identities(), ("S-1-5-21-1-2-3-500", w._INTERACTIVE_SID))
+
+    def test_elevated_unknown_desktop_creates_compat_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / "session-desktop"
+            profile.mkdir()
+            with patch.object(w, "_is_elevated", return_value=True), \
+                 patch.object(w, "_identities", return_value=("S-1-5-21-1-2-3-500", None)), \
+                 patch.object(w, "_compat_profile", return_value=(profile, lambda: None)) as compat:
+                path, cleanup = w.prepare_profile()
+                self.assertEqual(Path(path), profile)
+                compat.assert_called_once_with("S-1-5-21-1-2-3-500", w._INTERACTIVE_SID)
+                cleanup()
+
+    def test_elevated_unknown_process_creates_compat_profile_and_clean_sddl(self):
+        sddl = w._build_sddl(None, w._INTERACTIVE_SID)
+        self.assertTrue(sddl.startswith("D:P"))
+        self.assertNotIn(";;;)", sddl)
+        self.assertIn(f"(A;OICI;FA;;;{w._INTERACTIVE_SID})", sddl)
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / "session-proc"
+            profile.mkdir()
+            with patch.object(w, "_is_elevated", return_value=True), \
+                 patch.object(w, "_identities", return_value=(None, "S-1-5-21-1-2-3-1001")), \
+                 patch.object(w, "_compat_profile", return_value=(profile, lambda: None)) as compat:
+                path, cleanup = w.prepare_profile()
+                self.assertEqual(Path(path), profile)
+                compat.assert_called_once_with(None, "S-1-5-21-1-2-3-1001")
+                cleanup()
+
+    def test_elevated_identity_exception_falls_back_to_compat_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / "session-exc"
+            profile.mkdir()
+            with patch.object(w, "_is_elevated", return_value=True), \
+                 patch.object(w, "_identities", side_effect=OSError("access denied")), \
+                 patch.object(w, "_compat_profile", return_value=(profile, lambda: None)) as compat:
+                path, cleanup = w.prepare_profile()
+                self.assertEqual(Path(path), profile)
+                compat.assert_called_once_with(None, w._INTERACTIVE_SID)
+                cleanup()
+
+    def test_preflight_failure_raises_profile_error_and_cleans_up(self):
+        cleaned = []
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder) / "session-ro"
+            profile.mkdir()
+            with patch.object(w, "_is_elevated", return_value=True), \
+                 patch.object(w, "_identities", return_value=("admin", "desktop")), \
+                 patch.object(w, "_compat_profile", return_value=(profile, lambda: cleaned.append(True))), \
+                 patch.object(w, "_preflight_writable", side_effect=w.ProfileError("read-only")):
+                with self.assertRaises(w.ProfileError):
+                    w.prepare_profile()
+            self.assertEqual(cleaned, [True])
+
+    def test_module_never_mutates_global_ctypes_windll(self):
+        source = Path(w.__file__).read_text(encoding="utf-8")
+        # Only a docstring mention is allowed; no executable ctypes.windll.* calls.
+        code_lines = [line for line in source.splitlines() if "ctypes.windll." in line and not line.strip().startswith(("#", '"', "'", "Global "))]
+        self.assertEqual(code_lines, [])
 
     def test_sddl_grants_direct_full_control_to_desktop_sid_and_excludes_everyone(self):
         sddl = w._build_sddl("S-1-5-21-1-2-3-500", "S-1-5-21-1-2-3-1001")

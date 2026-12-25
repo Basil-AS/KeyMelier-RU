@@ -3,4 +3,6 @@
 __version__ = "1.8.9"
 
 # Revision of the independent Russian fork (numeric upstream version unchanged).
-RU_REVISION = 5
+RU_REVISION = 6
+FULL_VERSION = f"{__version__}-ru.{RU_REVISION}"
+NUMERIC_VERSION = f"{__version__}.{RU_REVISION}"

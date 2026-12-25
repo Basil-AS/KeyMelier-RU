@@ -15,6 +15,8 @@ block_cipher = None
 _version_ns = {}
 exec(Path('keymelier_core/version.py').read_text(), _version_ns)
 APP_VERSION = _version_ns['__version__']
+FULL_VERSION = _version_ns['FULL_VERSION']
+NUMERIC_VERSION = _version_ns['NUMERIC_VERSION']
 
 # Licenses of everything bundled on this platform (MIT/BSD need their notices
 # in binary distributions; LGPL/MPL their source locations)
@@ -32,19 +34,19 @@ WIN_VERSION = None
 if sys.platform == 'win32':
     from PyInstaller.utils.win32.versioninfo import (
         FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo)
-    _v = tuple(int(x) for x in APP_VERSION.split('.')) + (0,)
+    _v = tuple(int(x) for x in NUMERIC_VERSION.split('.'))
     WIN_VERSION = VSVersionInfo(
         ffi=FixedFileInfo(filevers=_v, prodvers=_v),
         kids=[
             StringFileInfo([StringTable('040904B0', [
                 StringStruct('CompanyName', 'KeyMelier project'),
                 StringStruct('FileDescription', 'KeyMelier – security key manager'),
-                StringStruct('FileVersion', APP_VERSION),
+                StringStruct('FileVersion', FULL_VERSION),
                 StringStruct('InternalName', 'KeyMelier'),
                 StringStruct('LegalCopyright', 'MIT License'),
                 StringStruct('OriginalFilename', 'KeyMelier.exe'),
                 StringStruct('ProductName', 'KeyMelier'),
-                StringStruct('ProductVersion', APP_VERSION)])]),
+                StringStruct('ProductVersion', FULL_VERSION)])]),
             VarFileInfo([VarStruct('Translation', [0x0409, 1200])]),
         ])
 
@@ -248,8 +250,8 @@ if sys.platform == 'darwin':
         info_plist={
             'CFBundleName': 'KeyMelier',
             'CFBundleDisplayName': 'KeyMelier',
-            'CFBundleVersion': APP_VERSION,
-            'CFBundleShortVersionString': APP_VERSION,
+            'CFBundleVersion': NUMERIC_VERSION,
+            'CFBundleShortVersionString': FULL_VERSION,
             'NSHighResolutionCapable': True,
             'NSRequiresAquaSystemAppearance': False,
         },

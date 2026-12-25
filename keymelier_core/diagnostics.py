@@ -17,7 +17,7 @@ import threading
 from datetime import datetime, timezone
 
 from keymelier_core import build_info
-from keymelier_core.version import __version__
+from keymelier_core.version import FULL_VERSION, __version__
 
 FORMAT = "keymelier-diagnostics"
 MAX_ERRORS = 20
@@ -115,7 +115,8 @@ def build(*, settings: dict, data_status: dict, sync_status: dict, connected: in
         "format": FORMAT,
         "created": _minute(),
         "app": {
-            "version": __version__,
+            "version": FULL_VERSION,
+            "base_version": __version__,
             "build": {"signed": flag(build_state.get("signed")), "notarized": flag(build_state.get("notarized")),
                       "ci": flag(build_state.get("ci")), "commit": build_info.valid_commit(build_state.get("commit")),
                       "modified": flag(build_state.get("modified"))},

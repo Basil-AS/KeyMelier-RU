@@ -25,7 +25,11 @@ function syncTabMore() {
   $('tab-more').classList.toggle('hidden', !items.some(b => !b.classList.contains('hidden')));
   const active = items.find(b => b.dataset.tab === activeTab);
   $('tab-more-btn').classList.toggle('active', !!active);
-  $('tab-more-current').textContent = active ? ` · ${t(`tab.${activeTab}`)}` : '';
+  $('tab-more-current').textContent = '';
+  for (const b of items) {
+    if (b === active) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
 }
 
 function setTabMenu(open, focusFirst = false) {

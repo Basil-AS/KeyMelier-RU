@@ -31,17 +31,25 @@ function renderKeysView() {
     const info = m.keyInfo.get(tok.history_id);
     const acc = accountCheck(tok);
     const read = info && info.coverage !== 'none' ? relTime(info.checked) : t('tile.notRead');
-    const pin = tok.offline ? '—' : !('clientPin' in (tok.options || {})) ? t('keys.pin.none') : tok.options.clientPin ? t('tile.pin.set') : t('tile.pin.notSet');
-    return `<tr>
-      <th scope="row"><span class="keys-name">${escHtml(displayName(tok))}</span>
-        <span class="acc-sub">${escHtml([tok.mds_description || tok.product_name, serialLabel(tok), firmwareKnown(tok) ? t('header.fw', { v: tok.firmware_version_str }) : ''].filter(Boolean).join(' · '))}</span></th>
+    const pin = tok.offline ? '—'
+      : tok.is_pkcs11 ? (tok.pkcs11_info?.middleware === 'missing' ? t('unknown')
+        : (tok.pkcs11_info?.pin_flags || []).some(f => f.includes('LOCKED')) ? t('read.locked')
+          : (tok.pkcs11_info?.pin_flags || []).includes('CKF_USER_PIN_INITIALIZED') ? t('tile.pin.set') : t('unknown'))
+        : tok.is_platform ? (tok.platform_info?.keyring_ready ? t('plat.diag.ready') : t('unknown'))
+          : !('clientPin' in (tok.options || {})) ? t('keys.pin.none') : tok.options.clientPin ? t('tile.pin.set') : t('tile.pin.notSet');
+    const name = displayName(tok);
+    const sub = [tok.mds_description || tok.product_name, serialLabel(tok), firmwareKnown(tok) ? t('header.fw', { v: tok.firmware_version_str }) : ''].filter(Boolean).join(' · ');
+    const rowId = tok.offline ? tok.history_id : tok.id;
+    return `<tr class="keys-row" data-row-key="${escHtml(rowId)}" data-offline="${tok.offline ? 1 : ''}">
+      <th scope="row"><span class="keys-name" title="${escHtml(name)}">${escHtml(name)}</span>
+        <span class="acc-sub" title="${escHtml(sub)}">${escHtml(sub)}</span></th>
       <td>${historyKeys.get(tok.history_id)?.lost_since ? `<span class="warn-text">${escHtml(t('bk.lostBadge'))}</span>`
         : tok.offline ? `<span class="muted">${escHtml(t('keys.offline', { when: relTime(tok.last_seen) }))}</span>` : `<span class="ok-text">${escHtml(t('keys.connected'))}</span>`}</td>
       <td><span class="status-pill ${escHtml(tok.security_status || 'UNKNOWN')}">${escHtml(t(`status.${tok.security_status || 'UNKNOWN'}`))}</span></td>
-      <td>${escHtml(pin)}</td>
+      <td title="${escHtml(pin)}">${escHtml(pin)}</td>
       <td>${acc ? `<span class="status-pill acc-pill ${acc.cls}">${escHtml(acc.text)}</span>` : '—'}</td>
-      <td>${escHtml(read)}</td>
-      <td><button type="button" class="btn-small" data-open-key="${escHtml(tok.offline ? tok.history_id : tok.id)}" data-offline="${tok.offline ? 1 : ''}">${escHtml(t('keys.open'))}</button></td>
+      <td title="${escHtml(read)}">${escHtml(read)}</td>
+      <td><button type="button" class="btn-small" data-open-key="${escHtml(rowId)}" data-offline="${tok.offline ? 1 : ''}">${escHtml(t('keys.open'))}</button></td>
     </tr>`;
   };
   $('keys-content').innerHTML = `
@@ -244,7 +252,10 @@ function initKeysView() {
     const open = ev.target.closest('[data-open-key]');
     if (open) return open.dataset.offline ? selectHistory(open.dataset.openKey) : selectToken(open.dataset.openKey);
     const b = ev.target.closest('[data-act]');
-    if (b && !b.disabled) keysAction(b.dataset.act, b);
+    if (b && !b.disabled) return keysAction(b.dataset.act, b);
+    if (ev.target.closest('button, a, input')) return;
+    const row = ev.target.closest('tr[data-row-key]');
+    if (row) return row.dataset.offline ? selectHistory(row.dataset.rowKey) : selectToken(row.dataset.rowKey);
   });
   el.addEventListener('change', ev => {
     const id = ev.target.dataset?.kpinKey;

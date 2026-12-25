@@ -1,8 +1,11 @@
-﻿; Windows installer (Inno Setup 6): installs to Program Files, Start menu
+; Windows installer (Inno Setup 6): installs to Program Files, Start menu
 ; entry, uninstaller; a newer installer replaces an existing installation
 ; (same AppId) and closes a running KeyMelier first.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
+#endif
+#ifndef AppNumericVersion
+  #define AppNumericVersion "0.0.0.0"
 #endif
 #ifndef VCMinVersion
   #define VCMinVersion "14.44.35211.0"
@@ -12,7 +15,7 @@
 AppId={{B51D17BC-8D7E-4DF0-90EF-BFA10DC2A0C0}
 AppName=KeyMelier
 AppVersion={#AppVersion}
-AppVerName=KeyMelier {#AppVersion}
+AppVerName=KeyMelier-RU {#AppVersion}
 AppPublisher=KeyMelier-RU (Basil-AS, fork of KeyMelier)
 AppPublisherURL=https://github.com/Basil-AS/KeyMelier-RU
 AppSupportURL=https://github.com/Basil-AS/KeyMelier-RU/issues
@@ -35,8 +38,10 @@ CloseApplications=yes
 RestartApplications=no
 LicenseFile=..\build\INSTALLER-LICENSES.txt
 VersionInfoProductName=KeyMelier
-VersionInfoProductVersion={#AppVersion}
-VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppNumericVersion}
+VersionInfoVersion={#AppNumericVersion}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 VersionInfoDescription=KeyMelier installer
 #ifdef SignWindows
 SignTool=certum

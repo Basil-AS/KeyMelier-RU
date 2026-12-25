@@ -223,6 +223,8 @@ function cellState(model, r, keyId) {
   const h = r.holders.get(keyId);
   const linked = r.kind === 'passkey' ? r.links.map(c => c.holders.get(keyId)).find(Boolean) : null;
   if (h || linked) return { passkey: h?.passkey || 0, code: (h?.code || 0) + (linked?.code || 0), source: (h || linked).source, checked: (h || linked).checked };
+  const entry = model.keys.find(k => k.key_id === keyId);
+  if (entry?.snapshot?.is_pkcs11) return { absent: true, unknown: false, notApplicable: true };
   if (r.kind === 'code') return { absent: true, unknown: !model.keyInfo.get(keyId)?.codesKnown };
   const absent = passkeyAbsence(model, keyId, r.rpId, r.kind === 'passkey' ? r.account : '') === 'absent';
   return { absent: true, unknown: !absent };

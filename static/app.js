@@ -298,6 +298,47 @@ function sidebarKeyNode(tok, historyEntry = null) {
   return row;
 }
 
+function startInlineRename(row, nameEl, tok) {
+  if (!row || !nameEl || !tok?.history_id || row.querySelector('.key-item-rename')) return;
+  const prevText = nameEl.textContent;
+  const currentLabel = historyKeys.get(tok.history_id)?.label || '';
+  const inp = uiElement('input', {
+    type: 'text', class: 'key-item-rename', maxlength: 60, value: currentLabel,
+    placeholder: displayName(tok), spellcheck: 'false', 'aria-label': t('hist.name'),
+  });
+  let done = false;
+  const cancel = () => {
+    if (done) return;
+    done = true;
+    nameEl.textContent = prevText;
+  };
+  const commit = async () => {
+    if (done) return;
+    done = true;
+    const label = inp.value;
+    try {
+      const summary = await call('history_rename', { kid: tok.history_id, label });
+      historyKeys.set(summary.key_id, summary);
+      render();
+      showToast(t('hist.name.saved'), 'success');
+    } catch (e) {
+      nameEl.textContent = prevText;
+      showToast(errorMessage(e), 'error');
+    }
+  };
+  inp.addEventListener('click', ev => ev.stopPropagation());
+  inp.addEventListener('dblclick', ev => ev.stopPropagation());
+  inp.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); cancel(); row.focus(); }
+  });
+  inp.addEventListener('blur', cancel);
+  nameEl.replaceChildren(inp);
+  inp.focus();
+  inp.select();
+}
+
 function renderSidebar() {
   $('key-list-empty').classList.toggle('hidden', tokens.size > 0);
   const live = new Set([...tokens.values()].map(tok => tok.history_id));
@@ -449,6 +490,10 @@ function securityChecks(token) {
   }
   if (token.is_pkcs11) {
     const k = token.pkcs11_info || {};
+    if (k.middleware === 'missing') {
+      add('warn', 'vendor.missingMw', {}, null, 'device');
+      return checks;
+    }
     if (k.retired_ecp2) add('warn', 'vendor.retiredEcp2', {}, 'security');
     if (k.expired_certificates) add('warn', 'plat.chk.certExpired', { n: k.expired_certificates }, 'piv');
     else if (k.expiring_certificates) add('info', 'plat.chk.certExpiring', { n: k.expiring_certificates }, 'piv');
@@ -512,8 +557,9 @@ function keyCapabilities(token) {
     ];
   }
   if (token.is_pkcs11) {
+    const missing = token.pkcs11_info?.middleware === 'missing';
     return [
-      { area: 'piv', state: 'full', text: 'plat.cap.certFull' },
+      { area: 'piv', state: missing ? 'unknown' : 'full', text: missing ? 'vendor.not_found' : 'plat.cap.certFull' },
     ];
   }
   const o = token.options || {};
@@ -891,6 +937,17 @@ function renderQuantum(token) {
   const el = $('pq-card');
   if (!el) return;
   const algs = token.algorithms || [];
+  if (token.is_pkcs11 || token.is_platform || (!algs.length && !(token.fido2_versions || []).length)) {
+    const dl = uiElement('dl', { class: 'kv' },
+      uiElement('dt', {}, t('pq.algorithms')),
+      uiElement('dd', {}, t('pq.notApplicable')));
+    el.replaceChildren(
+      uiElement('h2', {}, t('pq.title')),
+      uiElement('div', { class: 'att-summary' }, t('pq.notApplicable')),
+      dl,
+    );
+    return;
+  }
   const pq = algs.filter(a => PQ_ALGS.has(a));
   const names = algs.map(coseName).join(', ') || t('unknown');
   const card = cardApps.get(token.id) || {};
@@ -928,7 +985,52 @@ function renderSecurity(token) {
     html = `<div class="att-summary ${p.keyring_ready && p.available ? 'pass' : 'partial'}">${escHtml(t(p.keyring_ready && p.available ? 'plat.sec.ok' : 'plat.sec.warn'))}</div>`;
   } else if (token.is_pkcs11) {
     const k = token.pkcs11_info || {};
-    html = `<div class="att-summary ${k.retired_ecp2 ? 'partial' : 'pass'}">${escHtml(k.retired_ecp2 ? t('vendor.retiredEcp2') : (k.has_gost ? 'PKCS#11 · ГОСТ Р 34.10-2012 (ТК 26)' : 'PKCS#11 · PKI RSA / ECC'))}</div>`;
+    const missing = k.middleware === 'missing';
+    const pinFlags = k.pin_flags || [];
+    const pinBad = pinFlags.some(f => f.includes('LOCKED') || f.includes('LOW') || f.includes('FINAL_TRY') || f.includes('TO_BE_CHANGED'));
+    html = missing
+      ? `<div class="att-summary partial">${escHtml(t('vendor.missingMw'))}</div>`
+      : `<div class="att-summary ${k.retired_ecp2 ? 'partial' : 'pass'}">${escHtml(k.retired_ecp2 ? t('vendor.retiredEcp2') : (k.has_gost ? 'PKCS#11 · ГОСТ Р 34.10-2012 (ТК 26)' : 'PKCS#11 · PKI RSA / ECC'))}</div>`;
+    const selfChecks = [
+      {
+        name: t('vendor.self.mw'),
+        passed: !missing,
+        detail: missing ? (k.missing || []).join(', ') || t('vendor.not_found') : `${k.module_id || 'PKCS#11'} v${k.library || '?'} (Cryptoki ${k.cryptoki || '2.40'})`,
+      },
+      {
+        name: t('vendor.self.meta'),
+        passed: missing ? null : true,
+        detail: missing ? t('vendor.self.skip') : `${token.firmware_version_str || '—'}${k.reader ? ` · ${k.reader}` : ''}`,
+      },
+      {
+        name: t('vendor.self.crypto'),
+        passed: missing ? null : true,
+        detail: missing ? t('vendor.self.skip') : `${k.has_gost ? 'ГОСТ ТК 26' : 'PKI'} · ${k.mechanism_count || 0}`,
+      },
+      {
+        name: t('vendor.self.certs'),
+        passed: missing ? null : !k.expired_certificates,
+        detail: missing ? t('vendor.self.skip') : (k.expired_certificates ? t('plat.tile.certsExpired', { n: k.expired_certificates }) : String(k.certificate_count ?? 0)),
+      },
+      {
+        name: t('vendor.self.pin'),
+        passed: missing ? null : !pinBad,
+        detail: missing ? t('vendor.self.skip') : (pinFlags.join(', ') || t('unknown')),
+      },
+      {
+        name: t('vendor.self.ops'),
+        passed: null,
+        detail: t('vendor.self.opsSkip'),
+      },
+    ];
+    html += '<div class="att-checks">' + selfChecks.map(c => {
+      const [ic, cls] = c.passed === true ? ['✓', 'pass'] : c.passed === false ? ['✕', 'fail'] : ['○', 'skip'];
+      return `<div class="att-check ${cls}">
+        <span class="att-check-icon">${ic}</span>
+        <div><div class="att-check-name">${escHtml(c.name)}</div>
+        <div class="att-check-detail">${escHtml(c.detail || '')}</div></div>
+      </div>`;
+    }).join('') + '</div>';
   } else {
     const sum = attestationSummary(att, token);
     html = sum.cls === 'running'
@@ -1789,6 +1891,7 @@ function init() {
     if (button && !button.disabled) copyText(button.dataset.copyAaguid, 'aaguid.copied');
   });
   $('key-list').addEventListener('click', ev => {
+    if (ev.target.closest('.key-item-rename')) return;
     const lockBtn = ev.target.closest('[data-unlock]');
     if (lockBtn) { ev.stopPropagation(); quickLockToggle(lockBtn.dataset.unlock); return; }
     const readBtn = ev.target.closest('[data-read]');
@@ -1802,8 +1905,28 @@ function init() {
     const item = ev.target.closest('.key-item');
     if (item) selectToken(item.dataset.id);
   });
+  $('key-list').addEventListener('dblclick', ev => {
+    const nameEl = ev.target.closest('.key-item-name');
+    const row = nameEl?.closest('.key-item');
+    const tok = row && tokens.get(row.dataset.id);
+    if (!tok?.history_id) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    startInlineRename(row, nameEl, tok);
+  });
   // The lock / read icons are role="button" spans inside the key button: Enter and Space act on them
   $('key-list').addEventListener('keydown', ev => {
+    if (ev.key === 'F2') {
+      const row = ev.target.closest('.key-item');
+      const tok = row && tokens.get(row.dataset.id);
+      const nameEl = row?.querySelector('.key-item-name');
+      if (tok?.history_id && nameEl) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        startInlineRename(row, nameEl, tok);
+      }
+      return;
+    }
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
     const el = ev.target.closest('[data-unlock], [data-read]');
     if (!el || el !== ev.target) return;

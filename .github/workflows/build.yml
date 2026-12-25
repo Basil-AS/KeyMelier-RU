@@ -366,7 +366,7 @@ jobs:
       - name: Build installer and sign its uninstaller and setup when enabled
         shell: python -I -S tools/build_output_guard.py pwsh {0}
         run: |
-          $version = python -c "from keymelier_core.version import __version__; print(__version__)"
+          $version = python -c "from keymelier_core.version import FULL_VERSION; print(FULL_VERSION)"
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the app version.' }
           ./tools/build-windows-installer.ps1 -AppVersion $version -Signed:($env:SIGN_WIN -eq 'true')
       - name: Disconnect SimplySign before running packaged code

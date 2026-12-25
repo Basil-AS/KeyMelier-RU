@@ -75,6 +75,18 @@ def app_version() -> str:
     return ns["__version__"]
 
 
+def full_version() -> str:
+    ns: dict = {}
+    exec((ROOT / "keymelier_core" / "version.py").read_text(), ns)
+    return ns.get("FULL_VERSION", ns["__version__"])
+
+
+def numeric_version() -> str:
+    ns: dict = {}
+    exec((ROOT / "keymelier_core" / "version.py").read_text(), ns)
+    return ns.get("NUMERIC_VERSION", ns["__version__"] + ".0")
+
+
 # ── Windows PE files ─────────────────────────────────────────────────────────
 
 def pe_info(data: bytes) -> dict:
@@ -97,7 +109,8 @@ def pe_info(data: bytes) -> dict:
 
 
 def _version_tuple(version: str) -> tuple:
-    return tuple(int(x) for x in version.split(".")) + (0,)
+    parts = tuple(int(x) for x in version.split("."))
+    return parts if len(parts) == 4 else parts + (0,)
 
 
 # ── Checks ───────────────────────────────────────────────────────────────────
@@ -203,7 +216,8 @@ def zip_member(path: Path, member: str) -> bytes | None:
         return None
 
 
-def check_mac_zip(r: Report, path: Path, version: str) -> None:
+def check_mac_zip(r: Report, path: Path, version: str, bundle_version: str | None = None) -> None:
+    expected_bundle = bundle_version or version
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
@@ -212,8 +226,8 @@ def check_mac_zip(r: Report, path: Path, version: str) -> None:
                           "KeyMelier.app/Contents/Resources/data/advisories.json.sig"):
                 r.check(entry in names, f"{path.name} contains {entry}")
             plist = plistlib.loads(z.read("KeyMelier.app/Contents/Info.plist"))
-            r.check(plist.get("CFBundleShortVersionString") == version and plist.get("CFBundleVersion") == version,
-                    f"{path.name}: Info.plist version {version}",
+            r.check(plist.get("CFBundleShortVersionString") == version and plist.get("CFBundleVersion") == expected_bundle,
+                    f"{path.name}: Info.plist version {version} ({expected_bundle})",
                     f"{plist.get('CFBundleShortVersionString')}/{plist.get('CFBundleVersion')}")
     except (OSError, zipfile.BadZipFile, KeyError) as e:
         r.check(False, f"{path.name} can be listed", str(e))
@@ -417,15 +431,17 @@ def run(argv: list[str]) -> Report:
     opts = dict(zip(argv[2::2], argv[3::2]))
     flag = lambda key: None if opts.get(key) in (None, "") else opts[key] == "true"
     version = app_version()
+    full = full_version()
+    numeric = numeric_version()
     if mode == "macos":
         check_files(r, folder, MAC_FILES)
         check_sources(r, folder / SOURCE_FILES[0], opts.get("--commit"))
-        check_mac_zip(r, folder / "KeyMelier-macOS.zip", version)
+        check_mac_zip(r, folder / "KeyMelier-macOS.zip", full, numeric)
         check_build_commit(r, "KeyMelier-macOS.zip", zip_member(folder / "KeyMelier-macOS.zip", BUILD_JSON["mac"]),
                            opts.get("--commit"))
         check_dmg_container(r, folder / "KeyMelier-macOS.dmg")
         if sys.platform == "darwin":
-            check_dmg_mounted(r, folder / "KeyMelier-macOS.dmg", version)
+            check_dmg_mounted(r, folder / "KeyMelier-macOS.dmg", full)
             if flag("--signed") is not None:
                 check_mac_signing(r, folder / "KeyMelier.app", flag("--signed"))
         check_sbom(r, folder / "KeyMelier-macOS.cdx.json", version, strict="--strict-sbom" in argv)
@@ -433,10 +449,10 @@ def run(argv: list[str]) -> Report:
     elif mode == "windows":
         check_files(r, folder, WIN_FILES)
         check_sources(r, folder / SOURCE_FILES[1], opts.get("--commit"))
-        check_win_zip(r, folder / "KeyMelier-Windows.zip", version, flag("--signed"))
+        check_win_zip(r, folder / "KeyMelier-Windows.zip", numeric, flag("--signed"))
         check_build_commit(r, "KeyMelier-Windows.zip", zip_member(folder / "KeyMelier-Windows.zip", BUILD_JSON["win"]),
                            opts.get("--commit"))
-        check_installer(r, folder / "KeyMelier-Windows-Setup.exe", version, flag("--signed"))
+        check_installer(r, folder / "KeyMelier-Windows-Setup.exe", numeric, flag("--signed"))
         check_sbom(r, folder / "KeyMelier-Windows.cdx.json", version, strict="--strict-sbom" in argv)
         check_licenses(r, folder / "THIRD_PARTY_LICENSES-Windows.txt")
     elif mode == "linux":
@@ -461,10 +477,10 @@ def run(argv: list[str]) -> Report:
         for lock in LOCKS:
             f = folder / lock
             r.check(f.exists() and f.read_bytes() == (ROOT / lock).read_bytes(), f"{lock} equals the repository's")
-        check_mac_zip(r, folder / "KeyMelier-macOS.zip", version)
+        check_mac_zip(r, folder / "KeyMelier-macOS.zip", full, numeric)
         check_dmg_container(r, folder / "KeyMelier-macOS.dmg")
-        check_win_zip(r, folder / "KeyMelier-Windows.zip", version, flag("--win-signed"))
-        check_installer(r, folder / "KeyMelier-Windows-Setup.exe", version, flag("--win-signed"))
+        check_win_zip(r, folder / "KeyMelier-Windows.zip", numeric, flag("--win-signed"))
+        check_installer(r, folder / "KeyMelier-Windows-Setup.exe", numeric, flag("--win-signed"))
         for arch in LINUX_ARCHES:
             check_appimage(r, folder / linux_files(arch)[0], arch, version, commit)
         for name, kind in (("KeyMelier-macOS.zip", "mac"), ("KeyMelier-Windows.zip", "win")):

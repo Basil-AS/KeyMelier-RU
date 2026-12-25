@@ -25,10 +25,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_artifacts as ca  # noqa: E402
 
 VERSION = ca.app_version()
+FULL_VERSION = ca.full_version()
+NUMERIC_VERSION = ca.numeric_version()
 COMMIT = "a" * 40
 
 
-def pe(version=VERSION, signed=False) -> bytes:
+def pe(version=NUMERIC_VERSION, signed=False) -> bytes:
     """A minimal PE32+ image with a certificate directory entry and VS_FIXEDFILEINFO."""
     data = bytearray(0x400)
     data[0:2] = b"MZ"
@@ -37,8 +39,11 @@ def pe(version=VERSION, signed=False) -> bytes:
     opt = 0x40 + 24
     struct.pack_into("<H", data, opt, 0x20B)
     struct.pack_into("<II", data, opt + 112 + 4 * 8, 0x300 if signed else 0, 0x80 if signed else 0)
-    a, b, c = (int(x) for x in version.split("."))
-    struct.pack_into("<IIII", data, 0x200, 0xFEEF04BD, 0x10000, (a << 16) | b, c << 16)
+    parts = [int(x) for x in version.split(".")]
+    if len(parts) == 3:
+        parts.append(0)
+    a, b, c, d = parts
+    struct.pack_into("<IIII", data, 0x200, 0xFEEF04BD, 0x10000, (a << 16) | b, (c << 16) | d)
     return bytes(data)
 
 
@@ -50,8 +55,8 @@ def zip_bytes(files: dict) -> bytes:
     return buf.getvalue()
 
 
-def plist(version=VERSION) -> bytes:
-    return plistlib.dumps({"CFBundleShortVersionString": version, "CFBundleVersion": version})
+def plist(version=FULL_VERSION, bundle_version=NUMERIC_VERSION) -> bytes:
+    return plistlib.dumps({"CFBundleShortVersionString": version, "CFBundleVersion": bundle_version})
 
 
 def appimage(arch="x86_64") -> bytes:
@@ -127,7 +132,7 @@ def source_bundle(path, commit=COMMIT):
             archive.addfile(info, io.BytesIO(raw))
 
 
-def make_release(folder: Path, *, mac_version=VERSION, exe_version=VERSION, signed=False, commit=COMMIT):
+def make_release(folder: Path, *, mac_version=FULL_VERSION, exe_version=NUMERIC_VERSION, signed=False, commit=COMMIT):
     (folder / "KeyMelier-macOS.zip").write_bytes(zip_bytes({
         "KeyMelier.app/Contents/Info.plist": plist(mac_version),
         "KeyMelier.app/Contents/MacOS/KeyMelier": b"\xcf\xfa\xed\xfe",

@@ -1,9 +1,19 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$AppVersion,
+    [string]$AppNumericVersion = '',
     [switch]$Signed
 )
 $ErrorActionPreference = 'Stop'
+if (-not $AppNumericVersion) {
+    if ($AppVersion -match '^(\d+\.\d+\.\d+)-ru\.(\d+)$') {
+        $AppNumericVersion = "$($Matches[1]).$($Matches[2])"
+    } elseif ($AppVersion -match '^\d+\.\d+\.\d+$') {
+        $AppNumericVersion = "$AppVersion.0"
+    } else {
+        throw "Cannot derive numeric version from AppVersion: $AppVersion"
+    }
+}
 . "$PSScriptRoot\windows-signing.ps1"
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
@@ -13,7 +23,7 @@ try {
     # original copyright names on every Windows display language.
     $notices = [IO.File]::ReadAllText((Join-Path $root 'build\THIRD_PARTY_LICENSES.txt'), [Text.Encoding]::UTF8)
     [IO.File]::WriteAllText((Join-Path $root 'build\INSTALLER-LICENSES.txt'), $notices, [Text.UTF8Encoding]::new($true))
-    $compilerArgs = @("/DAppVersion=$AppVersion")
+    $compilerArgs = @("/DAppVersion=$AppVersion", "/DAppNumericVersion=$AppNumericVersion")
     if ($Signed) {
         Assert-KeyMelierSignature 'dist\KeyMelier\KeyMelier.exe' $env:CERTUM_CERT_SHA1
         # Do not reuse an uninstaller signed by an old certificate.

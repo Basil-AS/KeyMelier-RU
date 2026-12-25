@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import ctypes as C
 from datetime import datetime, timedelta, timezone
-from hashlib import sha256
+from hashlib import sha1, sha256
 import json
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -39,6 +40,92 @@ VENDOR_FORM_FACTORS = {
     "JaCarta": "token-jacarta",
     "ESMART": "token-esmart",
 }
+USB_VENDOR_CATALOG = {
+    "vendors": {
+        0x0A89: "Aktiv (Rutoken)",
+        0x24DC: "Aladdin R.D. (JaCarta)",
+    },
+    "products": {
+        (0x0A89, 0x0025): ("Rutoken", "Рутокен Lite"),
+    },
+}
+
+
+def normalize_reader_name(name: str) -> str:
+    """Clean control characters, collapse spaces and trim trailing PC/SC slot index."""
+    cleaned = "".join(ch for ch in (name or "") if not unicodedata.category(ch).startswith("C"))
+    collapsed = re.sub(r"\s+", " ", cleaned).strip()
+    trimmed = re.sub(r"\s+\d{2}\s+\d{2}$", "", collapsed).strip()
+    return trimmed or collapsed
+
+
+def identify_usb_device(vid: int, pid: int) -> dict | None:
+    """Identify a known vendor token by USB VID/PID with explicit confidence level."""
+    exact = USB_VENDOR_CATALOG["products"].get((vid, pid))
+    if exact:
+        vendor, model = exact
+        return {
+            "vid": f"{vid:04X}",
+            "pid": f"{pid:04X}",
+            "vendor": vendor,
+            "manufacturer": VENDOR_MANUFACTURERS.get(vendor, vendor),
+            "model": model,
+            "confidence": "exact",
+        }
+    manufacturer = USB_VENDOR_CATALOG["vendors"].get(vid)
+    if manufacturer:
+        return {
+            "vid": f"{vid:04X}",
+            "pid": f"{pid:04X}",
+            "vendor": "Rutoken" if vid == 0x0A89 else "JaCarta",
+            "manufacturer": manufacturer,
+            "model": None,
+            "confidence": "vendor",
+        }
+    return None
+
+
+def parse_atr(raw: bytes | str) -> dict:
+    """Parse an ISO/IEC 7816-3 ATR (read-only, no hardware access)."""
+    if isinstance(raw, str):
+        compact = re.sub(r"[\s:-]+", "", raw)
+        if not compact or len(compact) % 2 != 0:
+            raise ValueError("Invalid ATR hex")
+        data = bytes.fromhex(compact)
+    else:
+        data = bytes(raw)
+    if len(data) < 2 or data[0] not in (0x3B, 0x3F):
+        raise ValueError("Unsupported ATR TS byte")
+    convention = "direct" if data[0] == 0x3B else "inverse"
+    t0 = data[1]
+    hist_len = t0 & 0x0F
+    y = (t0 >> 4) & 0x0F
+    idx = 2
+    protocols: list[int] = []
+    while y and idx < len(data):
+        td = None
+        for bit in (1, 2, 4, 8):
+            if y & bit:
+                if idx >= len(data):
+                    raise ValueError("Truncated ATR interface bytes")
+                if bit == 8:
+                    td = data[idx]
+                    proto = td & 0x0F
+                    if proto not in protocols:
+                        protocols.append(proto)
+                idx += 1
+        y = (td >> 4) & 0x0F if td is not None else 0
+    if not protocols:
+        protocols.append(0)
+    hist = data[idx : idx + hist_len]
+    ascii_hist = "".join(chr(b) if 0x20 <= b <= 0x7E else "." for b in hist)
+    return {
+        "atr": data.hex().upper(),
+        "convention": convention,
+        "protocols": [f"T={p}" for p in protocols],
+        "historical_hex": hist.hex().upper(),
+        "historical_ascii": ascii_hist,
+    }
 
 MAX_ITEMS = 1024
 MAX_RESULT = 2_000_000
@@ -576,11 +663,13 @@ def build_records(inv: dict) -> list[dict]:
     now = datetime.now(timezone.utc).isoformat()
     entries = []
     seen_ids: set[str] = set()
+    ok_vendors: set[str] = set()
     for mod in inv.get("modules") or []:
         if mod.get("status") != "ok":
             continue
         mod_id = mod["id"]
         vendor = mod["vendor"]
+        ok_vendors.add(vendor)
         for idx, tok in enumerate(mod.get("tokens") or [], 1):
             serial = tok.get("serial") or f"{mod_id}-{idx}"
             tok_id = f"pkcs11-{mod_id}-{serial.lower()}"
@@ -646,4 +735,57 @@ def build_records(inv: dict) -> list[dict]:
                 pkcs11_info=info,
             )
             entries.append({"record": record, "info": info, "certificates": certs})
+
+    for rdr in inv.get("pcsc_readers") or []:
+        vendor = rdr.get("vendor")
+        reader_name = (rdr.get("reader") or "").strip()
+        if not reader_name or vendor not in VENDOR_MANUFACTURERS or vendor in ok_vendors:
+            continue
+        digest = sha1(reader_name.encode("utf-8")).hexdigest()[:10]
+        tok_id = f"pcsc-{vendor.lower()}-{digest}"
+        if tok_id in seen_ids:
+            continue
+        seen_ids.add(tok_id)
+        display_model = normalize_reader_name(reader_name) or reader_name
+        info = {
+            "module_id": None,
+            "vendor": vendor,
+            "reader": reader_name,
+            "middleware": "missing",
+            "missing": [f"PKCS#11 модуль {vendor}"],
+            "model": display_model,
+            "hardware": "—",
+            "firmware": "—",
+            "pin_flags": [],
+            "mechanisms": [],
+            "mechanism_count": 0,
+            "has_gost": False,
+            "certificate_count": 0,
+            "expired_certificates": 0,
+            "expiring_certificates": 0,
+            "retired_ecp2": False,
+        }
+        record = TokenRecord(
+            id=tok_id,
+            path=f"pcsc://{vendor.lower()}/{digest}",
+            product_name=display_model,
+            serial_number=tok_id,
+            manufacturer=VENDOR_MANUFACTURERS[vendor],
+            aaguid="00000000-0000-0000-0000-000000000000",
+            fido2_versions=[],
+            extensions=["PC/SC"],
+            options={"pkcs11": True, "middleware_missing": True},
+            pin_protocols=[],
+            max_cred_count=None,
+            firmware_version_raw=None,
+            firmware_version_str="—",
+            first_seen=now,
+            form_factor=VENDOR_FORM_FACTORS.get(vendor, "token-rutoken"),
+            min_pin_length=4,
+            security_status="WARNING",
+            serial_source="pkcs11",
+            is_pkcs11=True,
+            pkcs11_info=info,
+        )
+        entries.append({"record": record, "info": info, "certificates": []})
     return entries

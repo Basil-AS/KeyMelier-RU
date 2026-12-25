@@ -55,7 +55,7 @@ class AppUpdateTests(unittest.TestCase):
         with patch("requests.get", side_effect=fake_get(hashlib.sha256(PAYLOAD).hexdigest())):
             path = app_update.download(ASSET)
         self.assertEqual(path.read_bytes(), PAYLOAD)
-        self.assertEqual(path.name, "KeyMelier-macOS.dmg")
+        self.assertEqual(path.name, "KeyMelier-RU-9.9.9-macOS-arm64.dmg")
 
     def test_verified_rc_download_and_cross_candidate_checksums(self):
         asset = {key: value.replace('v9.9.9/', 'v9.9.9-rc.3/') for key, value in ASSET.items()}
@@ -110,7 +110,7 @@ class AppUpdateTests(unittest.TestCase):
 
     def test_existing_files_and_dangling_symlinks_are_not_overwritten(self):
         directory = Path(self.tmp.name)
-        existing = directory / ASSET['name']
+        existing = directory / "KeyMelier-RU-9.9.9-macOS-arm64.dmg"
         existing.write_bytes(b'keep me')
         with patch("requests.get", side_effect=fake_get(hashlib.sha256(PAYLOAD).hexdigest())):
             result = app_update.download(ASSET)
@@ -257,7 +257,7 @@ class CheckTests(unittest.TestCase):
         with patch.object(app_update.build_info, 'load', return_value={'release_tag':'v1.8.9-ru.2'}):
             self.assertEqual(app_update.current_version(), '1.8.9-ru.2')
         with patch.object(app_update.build_info, 'load', return_value={}):
-            self.assertEqual(app_update.current_version(), app_update.__version__)
+            self.assertEqual(app_update.current_version(), app_update.FULL_VERSION)
 
     def test_fork_ru_tag_ordering_and_unsigned_release_check(self):
         self.assertEqual(app_update.REPOSITORY, "Basil-AS/KeyMelier-RU")

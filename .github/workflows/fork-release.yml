@@ -211,7 +211,7 @@ jobs:
       - name: Build Windows installer
         shell: python -I -S tools/build_output_guard.py pwsh {0}
         run: |
-          $version = python -c "from keymelier_core.version import __version__; print(__version__)"
+          $version = python -c "from keymelier_core.version import FULL_VERSION; print(FULL_VERSION)"
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the app version.' }
           ./tools/build-windows-installer.ps1 -AppVersion $version -Signed:$false
       - name: Smoke-test packaged Windows app
@@ -354,9 +354,16 @@ jobs:
           pattern: KeyMelier-*
           merge-multiple: true
           path: artifacts
-      - name: Restore AppImage permissions and generate checksums
+      - name: Restore AppImage permissions, create versioned aliases and generate checksums
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
         run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-ru([.-][A-Za-z0-9]+)*$ ]]; then
+            echo "Invalid fork release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
           python3 tools/check_artifacts.py restore-exec artifacts
+          python3 tools/release_assets.py alias artifacts --tag "$RELEASE_TAG"
           cp uv.lock requirements.txt requirements-build.txt artifacts/
           printf '%s\n' "$GITHUB_SHA" > artifacts/SOURCE_COMMIT.txt
           (cd artifacts && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
@@ -380,28 +387,7 @@ jobs:
             echo "Invalid fork release tag: $RELEASE_TAG" >&2
             exit 1
           fi
-          version=$(python3 -c "from keymelier_core.version import __version__; print(__version__)")
-          cat > release-notes.md <<EOF
-          ## KeyMelier-RU ${RELEASE_TAG} (базовая версия ${version})
-
-          Русскоязычная сборка форка [KeyMelier](https://github.com/FiraSenax/KeyMelier) от **Basil-AS** для Windows, macOS и Linux.
-
-          ### Что включено
-          - **Windows UAC / WebView2:** автоматическое определение SID интерактивного рабочего стола (через токен окна оболочки и процессы сеанса, без зависимости от WTS/LookupAccountName и без блокирующего окна подтверждения) и создание изолированного сеансового профиля в \`%ProgramData%\\KeyMelier\\WebView2\` с защищённым DACL и контролем ошибок инициализации WebView2.
-          - **Криптографически подписанный механизм обновлений:** загрузка и проверка обновлений прямо внутри приложения с подписью \`SHA256SUMS.txt.sig\` (Ed25519), прогресс-баром, размером пакета, просмотром списка изменений и явным подтверждением запуска установщика.
-          - **Поддержка Рутокен, JaCarta и ESMART (PKCS#11 + PC/SC + FIDO2):** изолированное чтение подключённых токенов через установленные модули PKCS#11 (\`rtPKCS11ECP\`, \`rtPKCS11\`, \`jcPKCS11-2\`, \`isbc_pkcs11_main\`) по стандартам OASIS PKCS#11 v2.40 и ТК 26 МР 26.2.007-2017, расшифровка механизмов ГОСТ/PKI, просмотр и экспорт публичных X.509/ГОСТ-сертификатов, диагностика PC/SC-считывателей и отображение в списке устройств, «Всех ключах» и матрице.
-          - **Компактный современный интерфейс и таблицы:** переработаны отступы, типографика, боковая панель, карточки и плотность матриц/таблиц для удобной работы на экранах Windows/macOS/Linux.
-          - **Системные хранилища ОС:** Windows Hello / \`CurrentUser\\My\` и macOS Keychain / Touch ID / Secure Enclave, переключатель темы (**Системная / День / Ночь**) и полная русская локализация (все 12 языков).
-
-          ### Состояние подписей
-          - **Обновления приложения:** \`SHA256SUMS.txt\` подписан Ed25519-ключом форка (\`SHA256SUMS.txt.sig\`).
-          - **Windows:** без подписи Authenticode. Для ZIP-версии перед запуском снимите блокировку Mark of the Web (\`Get-ChildItem -Recurse -File | Unblock-File\`).
-          - **macOS:** локальная ad-hoc подпись, без нотаризации Apple.
-          - **Linux:** AppImage без подписи (x86_64 и aarch64).
-
-          Перед установкой проверьте контрольные суммы файлов по \`SHA256SUMS.txt\`.
-          Коммит исходников: \`${GITHUB_SHA}\`.
-          EOF
+          python3 tools/release_assets.py notes artifacts --tag "$RELEASE_TAG" --commit "$GITHUB_SHA" > release-notes.md
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

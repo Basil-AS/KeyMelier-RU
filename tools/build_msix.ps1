@@ -16,8 +16,9 @@ if ((Test-Path $OutputDir) -and @(Get-ChildItem $OutputDir -Force).Count) {
     throw 'Output directory is not empty; choose a new directory.'
 }
 $version = (& python -c 'from keymelier_core.version import __version__; print(__version__)').Trim()
-if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Cannot read application version.' }
-if ((Get-Item $exe).VersionInfo.ProductVersion -ne $version) { throw 'Executable version differs from source version.' }
+$fullVersion = (& python -c 'from keymelier_core.version import FULL_VERSION; print(FULL_VERSION)').Trim()
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$' -or -not $fullVersion) { throw 'Cannot read application version.' }
+if ((Get-Item $exe).VersionInfo.ProductVersion -ne $fullVersion) { throw 'Executable version differs from source version.' }
 $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 $sdk = Get-ChildItem $sdkRoot -Directory | Where-Object {
     $_.Name -match '^10\.0\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName 'x64\makeappx.exe')) -and

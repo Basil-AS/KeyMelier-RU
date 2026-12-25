@@ -17,7 +17,7 @@ from pathlib import Path
 
 from keymelier_core.network import DOWNLOAD_TIMEOUT, bounded_get, read_limited
 from keymelier_core.distribution import is_msix
-from keymelier_core.version import __version__
+from keymelier_core.version import FULL_VERSION
 from keymelier_core import build_info, update_auth, update_revocation
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ def _parse(version: str) -> tuple[int, ...] | None:
 
 
 def current_version() -> str:
-    return (build_info.load().get("release_tag") or __version__).removeprefix("v")
+    return (build_info.load().get("release_tag") or FULL_VERSION).removeprefix("v")
 
 
 def _asset(release: dict) -> dict | None:
@@ -244,7 +244,9 @@ def download(asset: dict, progress=None) -> Path:
         if digest.hexdigest() != matches[0]:
             raise UpdateError("checksum")
         _require_allowed_key()
-        target = _publish_download(partial, directory, name)
+        from keymelier_core import release_names
+        local_name = release_names.versioned(name, match[1].removeprefix("v"))
+        target = _publish_download(partial, directory, local_name)
     except UpdateError:
         raise
     except Exception:

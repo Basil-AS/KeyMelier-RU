@@ -29,6 +29,7 @@ const KEYS = {
   Home: { code: 'Home', keyCode: 36 },
   End: { code: 'End', keyCode: 35 },
   Backspace: { code: 'Backspace', keyCode: 8 },
+  F2: { code: 'F2', keyCode: 113 },
 };
 
 async function main() {
@@ -1142,6 +1143,7 @@ async function main() {
       assert(await js('$("settings-update-body").textContent.length > 0'), 'settings update card rendered');
       await click('#settings-vendor-card button');
       await until('$("settings-vendor-card").textContent.includes("rtPKCS11ECP")', 'PKCS#11 modules table rendered');
+      assert(await js('!!document.querySelector("[data-testid=vendor-driver-center]") && $("settings-vendor-card").textContent.includes("sudo apt install opensc pcscd")'), 'driver center and OpenSC hints rendered');
       await click('#show-pkcs11-tokens');
       await until('tokens.has("pkcs11-rutoken-ecp-4100abcd") && !!document.querySelector("#key-list [data-id=pkcs11-rutoken-ecp-4100abcd]")', 'Rutoken in sidebar');
       await click('#key-list [data-id="pkcs11-rutoken-ecp-4100abcd"]');
@@ -1151,10 +1153,52 @@ async function main() {
       await until('!$("tab-more-menu").classList.contains("hidden") && !document.querySelector("[data-tab=piv]").classList.contains("hidden")', 'advanced menu with PIV open');
       await click('[data-tab="piv"]');
       await until('$("piv-content").textContent.includes("Erika Mustermann") && $("piv-content").textContent.includes("34.10-2012")', 'GOST QES cert rendered');
+      assert(await js('$("tab-more-current").textContent === "" && document.querySelector("#tab-more-menu [data-tab=piv]").getAttribute("aria-current") === "page"'), 'tab-more compact with aria-current');
+      await js('switchTab("security")');
+      await until('$("pq-card").textContent.includes(t("pq.notApplicable"))', 'PKCS#11 shows Not applicable instead of FIDO2 unknown');
+      assert(await js('!$("pq-card").textContent.includes(t("pq.unknown"))'), 'no false FIDO2 algorithms unknown warning');
+      assert(await js('document.querySelectorAll("#sec-attestation .att-checks .att-check").length === 6 && $("sec-attestation").textContent.includes(t("vendor.self.opsSkip"))'), 'PKCS#11 read-only self-checks rendered');
+      await click('#nav-keys');
+      await until('document.querySelector("#keys-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken in All keys table');
+      assert(await js('!document.querySelector("#keys-content tr[data-row-key=\\"pkcs11-rutoken-ecp-4100abcd\\"]").textContent.includes(t("keys.pin.none"))'), 'Rutoken PIN column does not falsely show no PIN');
       await click('#nav-accounts');
       await until('document.querySelector("#accounts-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken column in backup matrix');
+      assert(await js(`(() => {
+        const ths = [...document.querySelectorAll('#accounts-content .acc-table thead th')];
+        const idx = ths.findIndex(th => th.textContent.includes('Rutoken ECP 3.0'));
+        if (idx < 0) return false;
+        const cells = [...document.querySelectorAll('#accounts-content .acc-table tbody tr.acc-sub-row')].map(tr => tr.children[idx]).filter(Boolean);
+        return cells.length > 0 && cells.every(td => !td.classList.contains('gap') && td.title === t('pq.notApplicable'));
+      })()`), 'Rutoken column in matrix is notApplicable and never a gap');
     } finally {
       await js('call("set_settings", { values: { show_pkcs11_tokens: false } }).then(async s => { appSettings = s; await loadTokens(); await loadHistory(); selectToken("demo-yk5"); });');
+    }
+  });
+  await test('sidebar inline rename by dblclick/F2 with Enter and Escape', async () => {
+    const prev = await js('historyKeys.get(tokens.get("demo-yk5").history_id)?.label || ""');
+    await js(`window.__origCallRename = window.pywebview.api.call;
+      window.pywebview.api.call = async (m, args) => {
+        if (m === 'history_rename') {
+          const cur = historyKeys.get(args.kid);
+          return { ok: true, data: { ...cur, label: args.label } };
+        }
+        return window.__origCallRename(m, args);
+      };`);
+    try {
+      await js('selectToken("demo-yk5")');
+      await js('document.querySelector("#key-list [data-id=demo-yk5] .key-item-name").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
+      await until('!!document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename")', 'inline rename input opened on dblclick');
+      await press('Escape');
+      await until('!document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename")', 'Escape cancels inline rename');
+      await focus('#key-list [data-id="demo-yk5"]');
+      await press('F2');
+      await until('!!document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename")', 'inline rename input opened on F2');
+      await js('{ const inp = document.querySelector("#key-list [data-id=demo-yk5] .key-item-rename"); inp.value = "Office Primary"; }');
+      await press('Enter');
+      await until('document.querySelector("#key-list [data-id=demo-yk5] .key-item-name")?.textContent === "Office Primary"', 'Enter saves inline rename');
+    } finally {
+      await js(`window.pywebview.api.call = window.__origCallRename; delete window.__origCallRename;
+        { const kid = tokens.get("demo-yk5").history_id; const cur = historyKeys.get(kid); if (cur) { historyKeys.set(kid, { ...cur, label: ${JSON.stringify(prev)} }); render(); } }`);
     }
   });
   await test('read feedback, dialog completion, batch cancellation and algorithm results', async () => {

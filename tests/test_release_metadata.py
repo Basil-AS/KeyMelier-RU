@@ -32,16 +32,23 @@ class ReleaseMetadataTests(unittest.TestCase):
     def test_app_bundle_and_installer_take_the_version_from_version_py(self):
         spec = (ROOT / "keymelier.spec").read_text(encoding="utf-8")
         self.assertIn("keymelier_core/version.py", spec)
-        self.assertIn("'CFBundleShortVersionString': APP_VERSION", spec)
-        self.assertIn("'CFBundleVersion': APP_VERSION", spec)
+        self.assertIn("'CFBundleShortVersionString': FULL_VERSION", spec)
+        self.assertIn("'CFBundleVersion': NUMERIC_VERSION", spec)
         iss = (ROOT / "packaging" / "keymelier.iss").read_text(encoding="utf-8")
-        for field in ("AppVersion={#AppVersion}", "VersionInfoVersion={#AppVersion}", "VersionInfoProductVersion={#AppVersion}"):
+        for field in (
+            "AppVersion={#AppVersion}",
+            "VersionInfoVersion={#AppNumericVersion}",
+            "VersionInfoProductVersion={#AppNumericVersion}",
+            "VersionInfoTextVersion={#AppVersion}",
+            "VersionInfoProductTextVersion={#AppVersion}",
+        ):
             self.assertIn(field, iss)
         workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
-        self.assertIn("from keymelier_core.version import __version__", workflow)
+        self.assertIn("from keymelier_core.version import FULL_VERSION", workflow)
         installer = (ROOT / 'tools/build-windows-installer.ps1').read_text()
         self.assertIn('-AppVersion $version', workflow)
         self.assertIn('"/DAppVersion=$AppVersion"', installer)
+        self.assertIn('"/DAppNumericVersion=$AppNumericVersion"', installer)
 
     def test_public_hardware_page_matches_the_matrix(self):
         import subprocess

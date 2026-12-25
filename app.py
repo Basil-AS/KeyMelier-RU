@@ -65,7 +65,8 @@ LOCK_FILE = Path.home() / "keymelier" / "app.lock"
 
 # Hosts the UI may open in the external browser (advisory references)
 ALLOWED_LINK_HOSTS = {"github.com", "firasenax.github.io", "www.yubico.com", "nvd.nist.gov", "fidoalliance.org", "www.ftsafe.com", "www.token2.com",
-                      "www.atlassian.com", "pypi.org", "vercel.com"}
+                      "www.atlassian.com", "pypi.org", "vercel.com", "bdu.fstec.ru",
+                      "www.rutoken.ru", "www.aladdin-rd.ru", "aladdin-rd.ru", "esmart.ru", "www.esmart.ru"}
 
 
 def _gpg():
@@ -416,8 +417,8 @@ def main():
         from keymelier_core.vendor_tokens import worker
         worker(sys.argv[2], sys.argv[3])
         return
-    from keymelier_core.version import __version__
-    logger.info("KeyMelier %s", __version__)
+    from keymelier_core.version import FULL_VERSION
+    logger.info("KeyMelier %s", FULL_VERSION)
     if "--stateless" in sys.argv:
         os.environ["KEYMELIER_STATELESS"] = "1"
     lock = True if os.environ.get("KEYMELIER_STATELESS") == "1" else _single_instance()

@@ -143,6 +143,58 @@ class VendorTokenUnitTests(unittest.TestCase):
         self.assertEqual(ecp2["record"].security_status, "WARNING")
         self.assertTrue(ecp2["info"]["retired_ecp2"])
 
+    def test_build_records_pcsc_without_middleware(self):
+        inv = {
+            "busy": False,
+            "modules": [
+                {"id": "rutoken-ecp", "vendor": "Rutoken", "status": "not_found"},
+                {"id": "jacarta", "vendor": "JaCarta", "status": "ok", "library": "3.3", "cryptoki": "2.40", "tokens": []},
+            ],
+            "pcsc_readers": [
+                {"reader": "Aktiv Rutoken Lite 00 00", "vendor": "Rutoken"},
+                {"reader": "Aktiv Rutoken Lite 01 00", "vendor": "Rutoken"},
+                {"reader": "Aladdin JaCarta 00 00", "vendor": "JaCarta"},
+                {"reader": "Generic CCID Reader 00 00", "vendor": "UnknownVendor"},
+            ],
+        }
+        entries = vendor_tokens.build_records(inv)
+        self.assertEqual(len(entries), 2)
+        ids = [e["record"].id for e in entries]
+        self.assertEqual(len(set(ids)), 2)
+        for entry, expected_reader in zip(entries, ("Aktiv Rutoken Lite 00 00", "Aktiv Rutoken Lite 01 00")):
+            rec = entry["record"]
+            info = entry["info"]
+            self.assertTrue(rec.id.startswith("pcsc-rutoken-"))
+            self.assertTrue(rec.is_pkcs11)
+            self.assertEqual(rec.security_status, "WARNING")
+            self.assertEqual(info["middleware"], "missing")
+            self.assertEqual(info["reader"], expected_reader)
+            self.assertEqual(info["missing"], ["PKCS#11 модуль Rutoken"])
+            self.assertEqual(entry["certificates"], [])
+
+    def test_usb_vendor_catalog_has_verified_entries(self):
+        self.assertIn(0x0A89, vendor_tokens.USB_VENDOR_CATALOG["vendors"])
+        self.assertIn(0x24DC, vendor_tokens.USB_VENDOR_CATALOG["vendors"])
+        self.assertEqual(vendor_tokens.USB_VENDOR_CATALOG["products"][(0x0A89, 0x0025)], ("Rutoken", "Рутокен Lite"))
+
+    def test_normalize_reader_name_and_identify_usb_and_parse_atr(self):
+        self.assertEqual(vendor_tokens.normalize_reader_name("Aktiv   Rutoken Lite\x00 00 00"), "Aktiv Rutoken Lite")
+        self.assertEqual(vendor_tokens.normalize_reader_name("Aladdin JaCarta 01 02"), "Aladdin JaCarta")
+        exact = vendor_tokens.identify_usb_device(0x0A89, 0x0025)
+        self.assertEqual(exact["confidence"], "exact")
+        self.assertEqual(exact["model"], "Рутокен Lite")
+        by_vendor = vendor_tokens.identify_usb_device(0x24DC, 0x9999)
+        self.assertEqual(by_vendor["confidence"], "vendor")
+        self.assertEqual(by_vendor["vendor"], "JaCarta")
+        self.assertIsNone(vendor_tokens.identify_usb_device(0x1234, 0x5678))
+
+        atr = vendor_tokens.parse_atr("3B 8B 01 52 75 74 6F 6B 65 6E 20 44 53 20 C1")
+        self.assertEqual(atr["convention"], "direct")
+        self.assertEqual(atr["protocols"], ["T=1"])
+        self.assertIn("Rutoken DS", atr["historical_ascii"])
+        with self.assertRaises(ValueError):
+            vendor_tokens.parse_atr("00 01")
+
 
 class VendorTokenServiceTests(unittest.TestCase):
     def setUp(self):

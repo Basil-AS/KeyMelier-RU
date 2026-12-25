@@ -111,15 +111,21 @@ function renderAccountsView() {
   const head = m.keys.map(k => {
     const info = m.keyInfo.get(k.key_id);
     const free = k.snapshot?.remaining_disc_creds;
+    const freshText = k.lost_since ? t('bk.lostBadge')
+      : k.snapshot?.is_pkcs11 ? (k.snapshot.pkcs11_info?.middleware === 'missing' ? t('vendor.not_found') : 'PKCS#11')
+        : keyFreshness(info);
     // long names: two lines in the header, the full name as tooltip (and for screen readers)
     return `<th class="acc-key${k.lost_since ? ' lost' : ''}" scope="col"><span class="acc-key-name" title="${escHtml(keyLabel(k))}">${escHtml(keyLabel(k))}</span>
       <span class="acc-sub">${escHtml(serialLabel(k.snapshot))}</span>
-      <span class="acc-sub${info.stale || info.probeIncomplete ? ' warn-text' : ''}">${escHtml(k.lost_since ? t('bk.lostBadge') : keyFreshness(info))}</span>
+      <span class="acc-sub${!k.snapshot?.is_pkcs11 && (info.stale || info.probeIncomplete) ? ' warn-text' : ''}">${escHtml(freshText)}</span>
       ${!k.lost_since && free != null ? `<span class="acc-sub">${escHtml(t('acc.free', { n: free }))}</span>` : ''}</th>`;
   }).join('');
   const cells = r => m.keys.map(k => {
     const c = cellState(m, r, k.key_id);
     const lost = k.lost_since ? ' lost' : '';
+    if (c.notApplicable) {
+      return `<td class="unknown${lost}" title="${escHtml(t('pq.notApplicable'))}"><span aria-hidden="true">—</span><span class="sr-only">${escHtml(t('pq.notApplicable'))}</span></td>`;
+    }
     // a key that is in use but lacks this risky account: where a backup could go
     const gap = c.absent && !c.unknown && !k.lost_since && (r.level === 'crit' || r.level === 'warn');
     if (gap) {
@@ -142,7 +148,7 @@ function renderAccountsView() {
     const open = next && accNextOpen.has(r.id);
     const nextId = `acc-next-${escHtml(r.id).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     return `<tr class="acc-sub-row acc-${r.level}"><th scope="row" class="acc-name acc-indent">${levelBadge(r.level)}
-      <span><span class="acc-upn">${escHtml(label)}</span>${sub ? `<span class="acc-note">${escHtml(sub)}</span>` : ''}
+      <span><span class="acc-upn" title="${escHtml(label)}">${escHtml(label)}</span>${sub ? `<span class="acc-note" title="${escHtml(sub)}">${escHtml(sub)}</span>` : ''}
       <span class="acc-note acc-status">${escHtml(STATUS_TEXT[r.status](r))}</span>${link}
       ${next ? `<button type="button" class="btn-link acc-next-btn" data-next="${escHtml(r.id)}" aria-expanded="${!!open}" aria-controls="${nextId}">${escHtml(t('acc.next'))}</button>` : ''}</span></th>${cells(r)}</tr>
       ${open ? `<tr class="acc-next-row" id="${nextId}"><td colspan="${cols}"><div class="acc-next-text">${escHtml(next(r))}</div></td></tr>` : ''}`;
@@ -151,7 +157,7 @@ function renderAccountsView() {
     const rows = g.rows.filter(r => shown.has(r));
     if (!rows.length) return '';
     return `<tr class="acc-group acc-${g.level}"><td class="acc-name" colspan="${cols}"><span class="acc-group-label">${serviceAvatar(g.domain, g.label)}
-        <span><span class="acc-label">${escHtml(g.label)}</span>${g.domain && g.domain !== g.label ? `<span class="acc-note">${escHtml(g.domain)}</span>` : ''}</span></span></td></tr>`
+        <span><span class="acc-label" title="${escHtml(g.label)}">${escHtml(g.label)}</span>${g.domain && g.domain !== g.label ? `<span class="acc-note" title="${escHtml(g.domain)}">${escHtml(g.domain)}</span>` : ''}</span></span></td></tr>`
       + rows.map(r => rowHtml(r, g)).join('');
   }).join('');
   const activeCard = ACC_CARDS.find(([lvl]) => lvl === accLevel);
@@ -263,24 +269,31 @@ function renderTiles(token) {
       tab: 'details' }));
   } else if (token.is_pkcs11) {
     const k = token.pkcs11_info || {};
-    const certCount = k.certificate_count ?? (entry?.inventory?.piv?.items?.length || 0);
-    tiles.push(tile({ cls: k.expired_certificates ? 'warn' : certCount ? 'info' : 'neutral', iconName: 'key',
-      label: t('vendor.certs'), primary: true,
-      value: t(certCount === 1 ? 'plat.tile.certs1' : 'plat.tile.certsN', { n: certCount }),
-      sub: k.expired_certificates ? t('plat.tile.certsExpired', { n: k.expired_certificates }) : t('plat.tile.certsSub'),
-      tab: 'piv' }));
-    tiles.push(tile({ cls: k.retired_ecp2 ? 'warn' : 'ok', iconName: 'shield',
-      label: t('vendor.crypto'),
-      value: k.has_gost ? 'ГОСТ Р 34.10-2012' : 'PKI RSA / ECC',
-      sub: `PKCS#11 ${k.cryptoki || '2.40'} · ${k.mechanism_count || 0} ${t('vendor.mech').toLowerCase()}`,
-      tab: 'security' }));
-    if (k.total_private != null || k.total_public != null) {
-      const free = k.free_private ?? k.free_public;
-      const tot = k.total_private ?? k.total_public;
-      const kb = n => n == null ? '—' : `${Math.round(n / 1024)} KB`;
-      tiles.push(tile({ cls: 'neutral', iconName: 'lock',
-        label: t('vendor.mem'), value: `${kb(free)} / ${kb(tot)}`,
-        sub: k.reader || token.manufacturer, tab: 'details' }));
+    if (k.middleware === 'missing') {
+      tiles.push(tileHtml({ cls: 'warn', iconName: 'shield',
+        label: t('vendor.mod'), primary: true,
+        value: t('vendor.not_found'),
+        sub: k.reader || token.manufacturer, view: 'settings' }));
+    } else {
+      const certCount = k.certificate_count ?? (entry?.inventory?.piv?.items?.length || 0);
+      tiles.push(tile({ cls: k.expired_certificates ? 'warn' : certCount ? 'info' : 'neutral', iconName: 'key',
+        label: t('vendor.certs'), primary: true,
+        value: t(certCount === 1 ? 'plat.tile.certs1' : 'plat.tile.certsN', { n: certCount }),
+        sub: k.expired_certificates ? t('plat.tile.certsExpired', { n: k.expired_certificates }) : t('plat.tile.certsSub'),
+        tab: 'piv' }));
+      tiles.push(tile({ cls: k.retired_ecp2 ? 'warn' : 'ok', iconName: 'shield',
+        label: t('vendor.crypto'),
+        value: k.has_gost ? 'ГОСТ Р 34.10-2012' : 'PKI RSA / ECC',
+        sub: `PKCS#11 ${k.cryptoki || '2.40'} · ${k.mechanism_count || 0} ${t('vendor.mech').toLowerCase()}`,
+        tab: 'security' }));
+      if (k.total_private != null || k.total_public != null) {
+        const free = k.free_private ?? k.free_public;
+        const tot = k.total_private ?? k.total_public;
+        const kb = n => n == null ? '—' : `${Math.round(n / 1024)} KB`;
+        tiles.push(tile({ cls: 'neutral', iconName: 'lock',
+          label: t('vendor.mem'), value: `${kb(free)} / ${kb(tot)}`,
+          sub: k.reader || token.manufacturer, tab: 'details' }));
+      }
     }
   } else {
     // PIN

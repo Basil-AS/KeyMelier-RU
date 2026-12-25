@@ -44,14 +44,23 @@
 
 ## Скачивание и запуск
 
-Готовые сборки публикуются на странице [Релизы](https://github.com/Basil-AS/KeyMelier-RU/releases).
+Готовые сборки публикуются на странице [Релизы](https://github.com/Basil-AS/KeyMelier-RU/releases) — там доступны как постоянные имена (`latest/download`), так и файлы с номером версии (`KeyMelier-RU-<версия>-*`).
+
+| ОС | Архитектура | Вариант | Прямая ссылка (последний релиз) |
+|---|---|---|---|
+| Windows 10/11 | x64 | Установщик (Setup) | [`KeyMelier-Windows-Setup.exe`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-Windows-Setup.exe) |
+| Windows 10/11 | x64 | Портативная версия (ZIP) | [`KeyMelier-Windows.zip`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-Windows.zip) |
+| macOS | Apple Silicon (arm64) | Образ диска (DMG) | [`KeyMelier-macOS.dmg`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-macOS.dmg) |
+| macOS | Apple Silicon (arm64) | Архив (ZIP) | [`KeyMelier-macOS.zip`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-macOS.zip) |
+| Linux | x86_64 | AppImage | [`KeyMelier-Linux-x86_64.AppImage`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-Linux-x86_64.AppImage) |
+| Linux | ARM64 (aarch64) | AppImage | [`KeyMelier-Linux-aarch64.AppImage`](https://github.com/Basil-AS/KeyMelier-RU/releases/latest/download/KeyMelier-Linux-aarch64.AppImage) |
 
 > **Подпись сборок:** исполняемые файлы форка `KeyMelier-RU` публикуются без коммерческого сертификата подписи кода (macOS — ad-hoc, Windows и Linux — без Authenticode), но контрольные суммы `SHA256SUMS.txt` подписываются ключом Ed25519 (`SHA256SUMS.txt.sig`) и автоматически проверяются встроенным обновлятором.
 
 ### Windows (10 / 11 x64)
 
-- Установщик: `KeyMelier-Windows-Setup.exe`
-- Портативная версия: `KeyMelier-Windows.zip`
+- Установщик: `KeyMelier-RU-<версия>-Windows-x64-Setup.exe` (также `KeyMelier-Windows-Setup.exe`)
+- Портативная версия: `KeyMelier-RU-<версия>-Windows-x64-Portable.zip` (также `KeyMelier-Windows.zip`)
 
 Требуются [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) и [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 Для прямого доступа к FIDO2 в Windows 10 (1903+) и Windows 11 требуются права администратора (**Запуск от имени администратора**).
@@ -66,11 +75,16 @@
    Get-ChildItem -Recurse -File | Unblock-File
    ```
 
-2. **Запуск через UAC от отдельной учётной записи администратора (Edge WebView2 #4672 / #5077):**
-   Когда пользователь работает в обычном сеансе Windows, а приложение повышается через UAC под другой учётной записью администратора, KeyMelier **автоматически** определяет SID интерактивного пользователя рабочего стола и создаёт изолированный одноразовый каталог профиля `%ProgramData%\KeyMelier\WebView2\session-<id>` с защищённым SDDL (доступ только для `SYSTEM`, `BUILTIN\Administrators`, учётной записи процесса, пользователя текущего рабочего стола и AppContainer; `Everyone` и `BUILTIN\Users` исключены).
+2. **Ошибка WebView2 «Microsoft Edge не может выполнять чтение и запись в своём каталоге данных» при UAC под другой учётной записью администратора (#4672 / #5077):**
+   Когда пользователь работает в обычном сеансе Windows, а приложение повышается через UAC под другой учётной записью администратора, KeyMelier **автоматически** создаёт изолированный одноразовый каталог профиля `%ProgramData%\KeyMelier\WebView2\session-<id>` с защищённым SDDL (доступ только для `SYSTEM`, `BUILTIN\Administrators`, учётной записи процесса, пользователя текущего рабочего стола или `INTERACTIVE` и AppContainer; `Everyone` и `BUILTIN\Users` исключены) и предварительно проверяет доступность записи.
    - Старые сеансы старше 24 часов удаляются автоматически.
    - При необходимости строгого подтверждения перед созданием профиля совместимости передайте `--no-webview2-compat` или задайте `KEYMELIER_WEBVIEW2_STRICT=1`.
-   - Если задана переменная `WEBVIEW2_USER_DATA_FOLDER`, приложение использует её через отдельный подкаталог сеанса и проверяет доступность записи до открытия окна.
+   - Ручной обходной путь через PowerShell (если системная политика блокирует автоматический каталог):
+     ```powershell
+     $env:WEBVIEW2_USER_DATA_FOLDER = "$env:ProgramData\KeyMelier\WebView2"
+     New-Item -ItemType Directory -Force -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
+     & "$env:ProgramFiles\KeyMelier\KeyMelier.exe"
+     ```
    - Связанная проблема Microsoft: [WebView2Feedback #4672](https://github.com/MicrosoftEdge/WebView2Feedback/issues/4672).
 
 3. **Предупреждение SmartScreen для неподписанной сборки:**

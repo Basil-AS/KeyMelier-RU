@@ -9,6 +9,8 @@
     'title', 'hint', 'show', 'not_found', 'error', 'timeout', 'empty', 'partial', 'busy',
     'mod', 'status', 'ver', 'tokens', 'ok', 'readers', 'readerWarn', 'certs', 'crypto',
     'mem', 'pin', 'retiredEcp2', 'security', 'mech', 'kep',
+    'drivers', 'driversHint', 'officialPage', 'recheck', 'opensc', 'copy', 'missingMw',
+    'self.mw', 'self.meta', 'self.crypto', 'self.certs', 'self.pin', 'self.ops', 'self.opsSkip', 'self.skip',
   ];
   const ru = [
     'Рутокен, JaCarta и ESMART (PKCS#11)',
@@ -23,6 +25,14 @@
     'Сертификаты ФСБ на Рутокен ЭЦП 2.0 истекли 01.09.2025 — рекомендуется переход на ЭЦП 3.0.',
     'Проверка CVE/БДУ выполняется вручную по официальным базам.',
     'Механизмы PKCS#11', 'КЭП',
+    'Центр драйверов',
+    'Драйверы производителей не встраиваются и не устанавливаются автоматически. Используйте официальные загрузки или OpenSC.',
+    'Официальная страница', 'Повторить проверку', 'OpenSC (открытый PKCS#11 / CCID)', 'Копировать',
+    'Токен обнаружен через PC/SC, но библиотека PKCS#11 не установлена. Откройте Настройки → Центр драйверов.',
+    'Библиотека PKCS#11', 'Метаданные носителя', 'Криптомеханизмы и ГОСТ ТК 26',
+    'Публичные сертификаты X.509 / КЭП', 'Статус PIN (без расходования попыток)',
+    'Криптооперации с авторизацией', 'Пропущено в автоматической read-only диагностике (без ввода PIN и записи).',
+    'Пропущено (требуется модуль PKCS#11)',
   ];
   const en = [
     'Rutoken, JaCarta & ESMART (PKCS#11)',
@@ -37,15 +47,30 @@
     'FSB certificates for Rutoken ECP 2.0 expired on 2025-09-01; migrate to ECP 3.0.',
     'Check CVE/BDU advisories manually in official databases.',
     'PKCS#11 mechanisms', 'QES',
+    'Driver center',
+    'Proprietary vendor drivers are neither bundled nor auto-installed. Use official downloads or OpenSC.',
+    'Official page', 'Check again', 'OpenSC (open-source PKCS#11 / CCID)', 'Copy',
+    'Hardware reader detected via PC/SC, but the PKCS#11 library is not installed. Open Settings → Driver center.',
+    'PKCS#11 library', 'Token metadata', 'Crypto mechanisms & TC 26 GOST',
+    'Public X.509 / QES certificates', 'PIN status (no retries consumed)',
+    'Authenticated crypto operations', 'Skipped in automatic read-only diagnostics (no PIN entry or writes).',
+    'Skipped (PKCS#11 library required)',
   ];
   for (const lang of Object.keys(STRINGS)) {
     const src = lang === 'ru' ? ru : en;
     keys.forEach((k, i) => { STRINGS[lang]['vendor.' + k] = src[i]; });
+    STRINGS[lang]['pq.notApplicable'] = lang === 'ru' ? 'Не применимо' : 'Not applicable';
     STRINGS[lang]['ff.token-rutoken'] = lang === 'ru' ? 'Рутокен (PKCS#11)' : 'Rutoken (PKCS#11)';
     STRINGS[lang]['ff.token-jacarta'] = lang === 'ru' ? 'JaCarta (PKCS#11)' : 'JaCarta (PKCS#11)';
     STRINGS[lang]['ff.token-esmart'] = lang === 'ru' ? 'ESMART (PKCS#11)' : 'ESMART (PKCS#11)';
   }
 }
+
+const VENDOR_DRIVER_PAGES = [
+  { vendor: 'Rutoken', label: 'Рутокен (Актив)', url: 'https://www.rutoken.ru/support/download/stable/' },
+  { vendor: 'JaCarta', label: 'JaCarta (Аладдин Р.Д.)', url: 'https://www.aladdin-rd.ru/support/downloads/jacarta/' },
+  { vendor: 'ESMART', label: 'ESMART (ISBC)', url: 'https://esmart.ru/' },
+];
 
 let vendorInventory = null;
 let vendorBusy = false;
@@ -87,6 +112,77 @@ async function loadVendorInventory(silent = false) {
   }
 }
 
+function vendorCopyCommand(cmd) {
+  if (typeof copyText === 'function') {
+    copyText(cmd, 'pk.copied');
+  } else if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(cmd).then(() => showToast(t('pk.copied'), 'success')).catch(() => showToast(t('oath.copyFailed'), 'error'));
+  }
+}
+
+function renderVendorDriverCenter() {
+  const mods = vendorInventory?.modules || [];
+  const tbody = document.createElement('tbody');
+  const td = (cls, ...ch) => {
+    const el = document.createElement('td');
+    if (cls) el.className = cls;
+    for (const c of ch) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return el;
+  };
+  for (const item of VENDOR_DRIVER_PAGES) {
+    const vMods = mods.filter(m => m.vendor === item.vendor);
+    const okMod = vMods.find(m => m.status === 'ok');
+    const stText = okMod ? t('vendor.ok')
+      : vMods.length ? t('vendor.' + (['not_found', 'timeout'].includes(vMods[0].status) ? vMods[0].status : 'error'))
+      : '—';
+    const verText = okMod ? `v${okMod.library} (P11 ${okMod.cryptoki})` : '—';
+    const btn = uiElement('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-driver-vendor': item.vendor }, t('vendor.officialPage'));
+    btn.addEventListener('click', () => window.pywebview?.api?.open_url(item.url));
+    const tr = document.createElement('tr');
+    tr.append(
+      td('', item.label),
+      td('', uiElement('span', { class: `pill ${okMod ? 'ok' : ''}` }, stText)),
+      td('mono', verText),
+      td('', btn),
+    );
+    tbody.append(tr);
+  }
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  [t('vendor.drivers'), t('vendor.status'), t('vendor.ver'), t('vendor.officialPage')].forEach(h => {
+    const th = document.createElement('th');
+    th.textContent = h;
+    hr.append(th);
+  });
+  thead.append(hr);
+  const tbl = document.createElement('table');
+  tbl.className = 'bk-table vendor-driver-table';
+  tbl.append(thead, tbody);
+
+  const cmdRow = (osLabel, cmd) => {
+    const cp = uiElement('button', { type: 'button', class: 'btn btn-secondary btn-small' }, t('vendor.copy'));
+    cp.addEventListener('click', () => vendorCopyCommand(cmd));
+    return uiElement('li', { class: 'vendor-cmd-row' },
+      uiElement('span', { class: 'vendor-cmd-os' }, osLabel),
+      uiElement('code', { class: 'mono' }, cmd),
+      cp);
+  };
+  const winOpenSc = uiElement('button', { type: 'button', class: 'btn btn-secondary btn-small' }, 'OpenSC Releases (GitHub)');
+  winOpenSc.addEventListener('click', () => window.pywebview?.api?.open_url('https://github.com/OpenSC/OpenSC/releases'));
+  const openscList = uiElement('ul', { class: 'vendor-opensc-list' },
+    cmdRow('Linux (Debian/Ubuntu):', 'sudo apt install opensc pcscd'),
+    cmdRow('macOS (Homebrew):', 'brew install opensc'),
+    uiElement('li', { class: 'vendor-cmd-row' }, uiElement('span', { class: 'vendor-cmd-os' }, 'Windows:'), winOpenSc),
+  );
+
+  return uiElement('div', { class: 'vendor-driver-center', 'data-testid': 'vendor-driver-center' },
+    uiElement('p', { class: 'field-hint bk-hint' }, t('vendor.driversHint')),
+    uiElement('div', { class: 'bk-table-wrap vendor-table-wrap' }, tbl),
+    uiElement('p', { class: 'field-hint bk-hint' }, t('vendor.opensc')),
+    openscList,
+  );
+}
+
 function renderVendorTokenCard() {
   const host = $('settings-vendor-card');
   if (!host) return;
@@ -106,7 +202,7 @@ function renderVendorTokenCard() {
     }
   });
   const refresh = uiElement('button', { type: 'button', class: 'btn btn-secondary', disabled: vendorBusy },
-    vendorBusy ? t('vendor.busy') : t('data.check'));
+    vendorBusy ? t('vendor.busy') : t('vendor.recheck'));
   refresh.addEventListener('click', () => loadVendorInventory(false));
 
   const links = [
@@ -180,6 +276,7 @@ function renderVendorTokenCard() {
         (missing ? ` — ${t('vendor.readerWarn')}` : '')));
     }
   }
+  parts.push(renderVendorDriverCenter());
   parts.push(uiElement('p', { class: 'field-hint bk-hint' }, t('vendor.security')));
   host.replaceChildren(...parts);
 }

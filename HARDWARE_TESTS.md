@@ -587,6 +587,8 @@ connections. The separate getInfo probe checks the replies.
 | Fedora (KDE Plasma) | 1.8.0 or newer | any FIDO2 key | | Not tested | Not tested | Not tested | Not tested | Sync with KWallet (Secret Service) |
 | Debian 12 / older distribution | 1.8.0 or newer | any FIDO2 key | | Not tested | Not tested | Not tested | Not tested | Does the AppImage start at all (built on Ubuntu 24.04)? Udev rules from the AppImage |
 | Raspberry Pi OS 64-bit (aarch64) | 1.8.0 or newer | any FIDO2 key | | Not tested | Not tested | Not tested | Not tested | ARM64 AppImage |
+| Windows 10 / 11 (x64, standard user + UAC other admin) | 1.8.9-ru.6 | – | – | Not tested | Not tested | Not tested | Not tested | Launch installed Setup and portable EXE via Run as administrator under a separate admin account; confirm WebView2 opens without read/write data directory error and ProgramData session profile is created. |
+| Windows 10 / 11, macOS, Linux | 1.8.9-ru.6 | Rutoken (Lite / ECP 2.0 / 3.0), JaCarta, ESMART | | Not tested | Not tested | Not tested | Not tested | Physical token check for Driver Center, PC/SC discovery without middleware, and read-only PKCS#11 inventory. |
 
 Open combinations are all rows marked **Not tested**. Add rows for further
 models; for an update test write "update from x.y" in the notes (procedure
