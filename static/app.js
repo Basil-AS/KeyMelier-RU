@@ -662,7 +662,7 @@ function backupStatus(token) {
 // Account coverage as seen from one key (personal mode): accounts of this
 // key that need attention – not a statement about the device.
 function accountCheck(token) {
-  if (!personalMode()) return null;
+  if (!personalMode() || token?.is_pkcs11) return null;
   const entry = historyKeys.get(token.history_id);
   if (!entry) return null;
   const m = accountModel();

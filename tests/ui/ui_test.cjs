@@ -1155,6 +1155,7 @@ async function main() {
       await click('#key-list [data-id="pkcs11-rutoken-ecp-4100abcd"]');
       await until('selectedId === "pkcs11-rutoken-ecp-4100abcd"', 'Rutoken selected');
       assert(await js('$("key-aaguid").classList.contains("hidden")'), 'AAGUID hidden for PKCS#11 token');
+      assert(await js('$("acc-status").classList.contains("hidden")'), 'account coverage pill hidden for PKCS#11 token');
       assert(await js('!$("tiles").textContent.includes(t("tile.passkeys"))'), 'Passkeys tile hidden on PKCS#11 overview');
       assert(await js('$("tab-more").classList.contains("hidden") && !!document.querySelector(".tabs > [data-tab=piv]:not(.hidden)[role=tab]")'), 'Rutoken tabs shown inline without overflow menu at 1280px');
       await click('#key-actions-btn');
@@ -1169,6 +1170,7 @@ async function main() {
       await click('.tabs > [data-tab="piv"]');
       await until('$("piv-content").textContent.includes("Erika Mustermann") && $("piv-content").textContent.includes("34.10-2012")', 'GOST QES cert rendered');
       assert(await js('!!document.querySelector("[data-testid=pkcs11-pin-card]")'), 'PKCS#11 PIN manager card rendered');
+      assert(await js('!!document.querySelector("[data-testid=pkcs11-pin-card] .pkcs-flag-pills [title=CKF_USER_PIN_INITIALIZED]")'), 'human-readable PIN flag pills rendered with raw flag title');
       await js('window.__demoCalls.length = 0');
       await click('[data-pkcs-form="change-user"]');
       await until('!!document.querySelector("[data-default-pin=\\"12345678\\"]")', 'default User PIN chip rendered');
@@ -1184,6 +1186,11 @@ async function main() {
       await click('#nav-keys');
       await until('document.querySelector("#keys-content").textContent.includes("Rutoken ECP 3.0")', 'Rutoken in All keys table');
       assert(await js('!document.querySelector("#keys-content tr[data-row-key=\\"pkcs11-rutoken-ecp-4100abcd\\"]").textContent.includes(t("keys.pin.none"))'), 'Rutoken PIN column does not falsely show no PIN');
+      assert(await js(`(() => {
+        const wrap = document.querySelector('#keys-content .bk-table-wrap').getBoundingClientRect();
+        const btns = [...document.querySelectorAll('#keys-content [data-open-key]')];
+        return btns.length > 0 && btns.every(b => b.getBoundingClientRect().right <= wrap.right + 1);
+      })()`), 'Open button in All keys table is not clipped at 1280px');
       await click('#nav-accounts');
       await until('!!document.querySelector("#accounts-content .acc-table thead")', 'accounts matrix rendered');
       assert(await js('!document.querySelector("#accounts-content .acc-table thead").textContent.includes("Rutoken ECP 3.0")'), 'PKCS#11 Rutoken omitted from accounts matrix');

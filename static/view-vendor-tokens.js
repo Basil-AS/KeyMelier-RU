@@ -582,6 +582,32 @@ function pkcs11FormNode(st, token) {
   return form;
 }
 
+function formatPinFlagsNode(flags) {
+  const list = Array.isArray(flags) ? flags.filter(Boolean) : [];
+  if (!list.length) return uiElement('span', { class: 'muted' }, '—');
+  const ru = typeof LANG === 'string' && LANG.startsWith('ru');
+  const map = {
+    CKF_USER_PIN_INITIALIZED: [ru ? 'User PIN установлен' : 'User PIN set', 'pill ok'],
+    CKF_TOKEN_INITIALIZED: [ru ? 'Инициализирован' : 'Initialized', 'pill'],
+    CKF_LOGIN_REQUIRED: [ru ? 'Требуется вход' : 'Login required', 'pill'],
+    CKF_PROTECTED_AUTHENTICATION_PATH: [ru ? 'Аппаратный ввод PIN' : 'Protected auth path', 'pill ok'],
+    CKF_USER_PIN_COUNT_LOW: [ru ? 'Мало попыток User PIN' : 'User PIN tries low', 'pill warn'],
+    CKF_USER_PIN_FINAL_TRY: [ru ? 'Последняя попытка User PIN' : 'User PIN final try', 'pill bad'],
+    CKF_USER_PIN_LOCKED: [ru ? 'User PIN заблокирован' : 'User PIN locked', 'pill bad'],
+    CKF_USER_PIN_TO_BE_CHANGED: [ru ? 'Нужна смена User PIN' : 'User PIN must change', 'pill warn'],
+    CKF_SO_PIN_COUNT_LOW: [ru ? 'Мало попыток SO PIN' : 'SO PIN tries low', 'pill warn'],
+    CKF_SO_PIN_FINAL_TRY: [ru ? 'Последняя попытка SO PIN' : 'SO PIN final try', 'pill bad'],
+    CKF_SO_PIN_LOCKED: [ru ? 'SO PIN заблокирован' : 'SO PIN locked', 'pill bad'],
+    CKF_SO_PIN_TO_BE_CHANGED: [ru ? 'Нужна смена SO PIN' : 'SO PIN must change', 'pill warn'],
+    CKF_WRITE_PROTECTED: [ru ? 'Только чтение' : 'Write-protected', 'pill warn'],
+  };
+  return uiElement('span', { class: 'pkcs-flag-pills' },
+    list.map(f => {
+      const [label, cls] = map[f] || [f, 'pill'];
+      return uiElement('span', { class: cls, title: f }, label);
+    }));
+}
+
 function renderPkcs11Manager(el, st) {
   const token = tokens.get(selectedId);
   if (st.middleware === 'missing') {
@@ -590,7 +616,7 @@ function renderPkcs11Manager(el, st) {
     el.replaceChildren(uiElement('section', { class: 'card' },
       uiElement('h2', {}, `${st.vendor || 'PKCS#11'} · ${t('vendor.not_found')}`),
       uiElement('p', { class: 'card-text' }, t('vendor.missingMw')),
-      uiElement('div', { class: 'form-actions att-actions' }, goBtn)));
+      uiElement('div', { class: 'form-actions att-actions pkcs-actions' }, goBtn)));
     return;
   }
 
@@ -609,7 +635,7 @@ function renderPkcs11Manager(el, st) {
   const certs = st.certificates || [];
   const certCard = uiElement('section', { class: 'card', 'data-testid': 'pkcs11-certs-card' },
     uiElement('h2', {}, `${st.vendor || 'PKCS#11'} · ${t('vendor.certs')}`),
-    uiElement('div', { class: 'form-actions att-actions' },
+    uiElement('div', { class: 'form-actions att-actions pkcs-actions' },
       ...[['objects', 'vendor.mgr.objectsBtn'], ['gen', 'vendor.mgr.generate'], ['import', 'vendor.mgr.import']].map(([k, lbl]) => {
         const b = uiElement('button', { type: 'button', class: 'btn btn-secondary', 'data-pkcs-form': k }, t(lbl));
         b.addEventListener('click', () => openForm(k));
@@ -671,14 +697,13 @@ function renderPkcs11Manager(el, st) {
   parts.push(certCard);
 
   // 2. PIN management card (User + SO + Unblock)
-  const pinFlags = (st.pin_flags || []).join(', ') || '—';
   const pinRange = st.min_pin != null || st.max_pin != null ? `${st.min_pin ?? '—'}–${st.max_pin ?? '—'}` : '—';
   const pinCard = uiElement('section', { class: 'card', 'data-testid': 'pkcs11-pin-card' },
     uiElement('h2', {}, t('vendor.pin')),
     uiElement('dl', { class: 'kv' },
-      uiElement('dt', {}, t('vendor.status')), uiElement('dd', {}, pinFlags),
+      uiElement('dt', {}, t('vendor.status')), uiElement('dd', {}, formatPinFlagsNode(st.pin_flags)),
       uiElement('dt', {}, 'PIN (min–max)'), uiElement('dd', {}, pinRange)),
-    uiElement('div', { class: 'form-actions att-actions' },
+    uiElement('div', { class: 'form-actions att-actions pkcs-actions' },
       ...[['change-user', 'vendor.mgr.changeUserPin'], ['change-so', 'vendor.mgr.changeSoPin'], ['unblock', 'vendor.mgr.unblockPin']].map(([k, lbl]) => {
         const b = uiElement('button', { type: 'button', class: 'btn btn-secondary', 'data-pkcs-form': k }, t(lbl));
         b.addEventListener('click', () => openForm(k));
@@ -701,7 +726,7 @@ function renderPkcs11Manager(el, st) {
   parts.push(uiElement('section', { class: 'card danger-card' },
     uiElement('h2', {}, t('vendor.mgr.initToken')),
     uiElement('p', { class: 'card-text' }, t('vendor.mgr.initWarn')),
-    uiElement('div', { class: 'form-actions att-actions' }, initBtn)));
+    uiElement('div', { class: 'form-actions att-actions pkcs-actions' }, initBtn)));
 
   el.replaceChildren(...parts.filter(Boolean));
   el.querySelector('.app-form input, .app-form textarea')?.focus();
