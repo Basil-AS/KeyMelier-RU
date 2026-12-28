@@ -594,6 +594,7 @@ connections. The separate getInfo probe checks the replies.
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.7 | – | – | Not tested | Not tested | Not tested | Not tested | Verify automatic driver installer in Driver Center (Rutoken Authenticode installer on Windows; OpenSC via winget/MSI, pkexec apt/dnf/pacman, or brew/DMG). |
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.8 | Rutoken (Lite / ECP 2.0 / 3.0), JaCarta, ESMART | | Not tested | Not tested | Not tested | Not tested | Verify PKCS#11 init/PIN forms show default PIN chips without literal null, inline tabs appear without unnecessary Advanced menu, history inline rename works, and PKCS#11 token is omitted from accounts matrix. |
 | Windows 10 / 11, macOS, Linux | 1.8.9-ru.9 | Rutoken / JaCarta / ESMART + FIDO2 key | | Not tested | Not tested | Not tested | Not tested | Verify All Keys table pills and Open button fit cleanly, sidebar MDS status is unclipped, and PKCS#11 card shows readable PIN flag pills without account coverage badge. |
+| Windows 10 / 11, macOS, Linux | 1.8.9-ru.10 | Rutoken / JaCarta / ESMART + FIDO2 key | | Not tested | Not tested | Not tested | Not tested | Verify updated Vault Slate dark / Swiss light themes, keyboard focus rings, compact forms, and modal dialogs in native WebView2 / WKWebView / Qt WebEngine. |
 
 Open combinations are all rows marked **Not tested**. Add rows for further
 models; for an update test write "update from x.y" in the notes (procedure
