@@ -746,8 +746,9 @@ dl.kv dd.mono { font-family: var(--mono); font-size: 0.8rem; }
 .att-check-detail { font-family: var(--mono); font-size: 0.75rem; color: var(--text-3); word-break: break-all; }
 
 /* Forms */
-.form-card { max-width: 620px; }
 .form-card h2 { margin-bottom: 14px; }
+.form-card .field { max-width: 480px; }
+.form-card .form-actions { justify-content: flex-start; }
 
 .field {
   display: flex;
@@ -1298,7 +1299,8 @@ dl.kv dd.mono { font-family: var(--mono); font-size: 0.8rem; }
 .vendor-cmd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; }
 .vendor-cmd-os { color: var(--text-2); min-width: 165px; }
 .vendor-cmd-row code { background: var(--surface-2); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); }
-.vendor-driver-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.vendor-driver-actions { display: inline-flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.vendor-driver-actions .btn { white-space: nowrap; padding: 4px 8px; font-size: 0.76rem; }
 .vendor-pin-chips { margin: 4px 0 4px; }
 .vendor-pin-chips .field-hint { font-size: 0.72rem; margin-top: 3px; }
 .vendor-pin-chip { font-size: 0.76rem; padding: 2px 8px; }

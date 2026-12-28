@@ -301,7 +301,7 @@ function renderVendorTokenCard() {
     uiElement('h2', {}, t('vendor.title')),
     uiElement('label', { class: 'switch-row' }, toggle, uiElement('span', {}, t('vendor.show'))),
     uiElement('p', { class: 'field-hint bk-hint' }, t('vendor.hint')),
-    uiElement('div', { class: 'form-actions att-actions' }, refresh, ...links),
+    uiElement('div', { class: 'form-actions att-actions pkcs-actions' }, refresh, ...links),
   ];
 
   if (vendorFailed) {
